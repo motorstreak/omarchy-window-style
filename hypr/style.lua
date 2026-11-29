@@ -662,9 +662,15 @@ end
 local missing = {} -- colour names already reported
 local function border_colours(kind, given)
   local colors, own_active, own_inactive = kind_colors(kind, given)
-  local function one(name, opacity, theme)
+  -- Unset ("theme's border"): the border of the theme in use, as when nothing
+  -- is set at all, even with only an opacity given (a sidebar with a theme
+  -- of its own keeps that one's). "theme" by name: the tab's theme's.
+  local function one(name, opacity, theme, current)
     if name == nil and opacity == nil then
       return nil
+    end
+    if name == nil and given == nil and current[1] then
+      theme = current
     end
     local rgb, alpha = theme[1], theme[2]
     if name ~= nil and name ~= "theme" then
@@ -686,7 +692,7 @@ local function border_colours(kind, given)
     end
     return string.format("rgba(%s%02x)", rgb, alpha)
   end
-  local active = one(value(kind, "border_colour"), value(kind, "border_opacity"), own_active)
+  local active = one(value(kind, "border_colour"), value(kind, "border_opacity"), own_active, theme_active)
   -- A gradient: the first colour (as above; the theme's when unset), then
   -- border_colour_2 and _3, at the same opacity.
   local gradient
@@ -696,7 +702,7 @@ local function border_colours(kind, given)
   end
   -- Either extra colour makes it a gradient (the third alone too).
   if extra(second) or extra(third) then
-    local first = active or one("theme", value(kind, "border_opacity") or (own_active[2] or 255) / 255, own_active)
+    local first = active or one(nil, value(kind, "border_opacity") or (theme_active[2] or 255) / 255, own_active, theme_active)
     local alpha = first and first:match("^rgba%(%x%x%x%x%x%x(%x%x)%)$")
     local list = { first }
     for n, name in ipairs({ second or "none", third or "none" }) do
@@ -715,7 +721,7 @@ local function border_colours(kind, given)
     end
   end
   return active,
-    one(value(kind, "border_colour_unfocused"), value(kind, "border_opacity_unfocused"), own_inactive),
+    one(value(kind, "border_colour_unfocused"), value(kind, "border_opacity_unfocused"), own_inactive, theme_inactive),
     gradient
 end
 -- A gradient as a rule takes it (its colours, then the angle).
