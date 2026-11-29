@@ -116,9 +116,9 @@ local KINDS = { "all", "tiled", "floating", "popped", "scratchpad", "sidebars", 
 local GLOBALS = { "shadow_look", "shadow_size", "shadow_opacity", "shadow_unfocused", "open_as",
   "mode_keys", "key_mode", "key_pop", "key_dock", "key_drawer",
   "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size",
-  "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour",
+  "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser",
   "border_animation", "border_animation_repeat" }
-local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour" }
+local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser" }
 local TERMINAL = { "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
 local is_global = {}
 for _, k in ipairs(GLOBALS) do
@@ -196,6 +196,9 @@ local defaults = {
   -- The titlebar's colour: "" (Omarchy's, made readable), "background" (the
   -- theme's, as the terminal), another theme colour's name, or "#rrggbb".
   titlebar_colour = "",
+  -- Chromium-based browsers' titlebars in their tab strip's colour (the
+  -- theme's chromium.theme, which Omarchy gives them), not titlebar_colour.
+  titlebar_browser = false,
   -- A gradient border (a theme's, like Labra's) turning around each window:
   -- "off", or once every "slow" 10 s, "medium" 6 s, "fast" 2.5 s (Hyprland's
   -- borderangle animation, looped).
@@ -1253,20 +1256,128 @@ local function titlebar_colour()
   return bg
 end
 
+-- Browsers' tab strip colours read off the screen, by theme name (saved, so
+-- a theme's colour is known at once the next time it's used).
+local browser_file = state_home .. "/omarchy-window-style/browser-colours"
+local browser_sampled = {}
+do
+  local f = io.open(browser_file, "r")
+  if f then
+    for line in f:lines() do
+      local name, hex = line:match("^(%S+)%s+(%x%x%x%x%x%x)$")
+      if name then
+        browser_sampled[name] = hex:lower()
+      end
+    end
+    f:close()
+  end
+end
+local function current_theme_name()
+  local f = io.open(state_home .. "/omarchy/current/theme.name", "r")
+  local name = f and (f:read("l") or "") or ""
+  if f then
+    f:close()
+  end
+  return name
+end
+
 local function apply_titlebars()
   local ok, h = pcall(hl.get_config, "plugin:hyprbars:bar_height")
   if not ok or h == nil then
     return
   end
+  -- Browsers: their tab strip's colour, with a title that reads on it. The
+  -- colour Chromium draws is its own shade of the theme's seed
+  -- (chromium.theme), so it's read off a browser's tab strip once focused
+  -- (browser_sampled, per theme); the seed until then.
+  local browser
+  if config.titlebar_browser then
+    browser = browser_sampled[current_theme_name()]
+    if browser == nil then
+      local f = io.open(state_home .. "/omarchy/current/theme/chromium.theme", "r")
+      local text = f and f:read("a") or ""
+      if f then
+        f:close()
+      end
+      local r, g, b = text:match("(%d+)%s*,%s*(%d+)%s*,%s*(%d+)")
+      if r then
+        browser = string.format("%02x%02x%02x", tonumber(r), tonumber(g), tonumber(b))
+      end
+    end
+  end
+  local browser_match = { tag = "chromium-based-browser" }
+  if browser then
+    local light = contrast(browser, "000000") > contrast(browser, "ffffff")
+    pcall(rule, "window-style-browser-titlebar", { match = browser_match,
+      ["hyprbars:bar_color"] = "rgb(" .. browser .. ")",
+      ["hyprbars:title_color"] = light and "rgb(1a1a1a)" or "rgb(f0f0f0)" })
+  else
+    pcall(no_rule, "window-style-browser-titlebar", browser_match)
+  end
   pcall(rule, "window-style-pinned-no-titlebar", { match = { pin = true }, ["hyprbars:no_bar"] = true })
   local bar = titlebar_colour()
   if bar then
-    -- Unfocused buttons take the bar's colour (hidden), but traffic lights
-    -- stay as grey circles (their hook sets that colour).
+    -- Unfocused buttons: clear (they show each window's own bar colour, a
+    -- browser's too), but traffic lights stay as grey circles.
     pcall(hl.config, { plugin = { hyprbars = { bar_color = "rgb(" .. bar .. ")",
-      inactive_button_color = TITLEBAR_LIGHTS[config.titlebar_buttons] and "rgba(80808059)" or ("rgb(" .. bar .. ")") } } })
+      inactive_button_color = TITLEBAR_LIGHTS[config.titlebar_buttons] and "rgba(80808059)" or "rgba(00000000)" } } })
   end
 end
+WINDOW_STYLE_RECOLOUR = function()
+  -- After Omarchy's own add_button calls (its colours set just before).
+  hl.timer(guard("colouring the titlebars", apply_titlebars), { timeout = 50, type = "oneshot" })
+end
+
+-- A browser's tab strip colour, as the sampler read it ("rrggbb"): kept for
+-- this theme and its titlebars recoloured if it changed.
+local function browser_colour(hex)
+  hex = tostring(hex or ""):lower():match("^#?(%x%x%x%x%x%x)$")
+  local name = current_theme_name()
+  if hex == nil or name == "" or browser_sampled[name] == hex then
+    return
+  end
+  browser_sampled[name] = hex
+  local lines = {}
+  for n, h in pairs(browser_sampled) do
+    lines[#lines + 1] = n .. " " .. h
+  end
+  table.sort(lines)
+  local f = io.open(browser_file, "w")
+  if f then
+    f:write(table.concat(lines, "\n"), "\n")
+    f:close()
+  end
+  apply_titlebars()
+end
+
+-- Read off the screen once a browser is focused (raised, so on top): one
+-- pixel near the right end of its tab strip, just below the titlebar.
+local last_sample = 0
+hl.on("window.active", guard("matching a browser's titlebar", function(window)
+  if not config.titlebar_browser or window == nil then
+    return
+  end
+  local browser = false
+  for _, tag in ipairs(window.tags or {}) do
+    browser = browser or tag:gsub("%*$", "") == "chromium-based-browser"
+  end
+  local now = os.time()
+  if not browser or now - last_sample < 10 then
+    return
+  end
+  last_sample = now
+  local address = window.address
+  hl.timer(guard("matching a browser's titlebar", function()
+    local w = hl.get_window("address:" .. address)
+    local active = hl.get_active_window()
+    if w == nil or active == nil or active.address ~= address or w.fullscreen and w.fullscreen ~= 0 then
+      return
+    end
+    local x, y = math.floor(w.at.x + w.size.x - 20), math.floor(w.at.y + 4)
+    hl.exec_cmd("sh -c " .. quote("c=$(grim -g '" .. x .. "," .. y .. " 1x1' - 2>/dev/null | magick - -format '%[hex:p{0,0}]' info: 2>/dev/null)"
+      .. " && [ -n \"$c\" ] && hyprctl eval \"window_style.browser_colour('$c')\" >/dev/null"))
+  end), { timeout = 500, type = "oneshot" })
+end))
 
 local function apply()
   apply_open_as()
@@ -1932,7 +2043,12 @@ local function titlebar_hook_text()
     "    if type(spec) == \"table\" and (spec.icon == \"−\" or spec.icon == \"□\" or spec.icon == \"×\") then",
     "      local was = spec.icon",
     "      -- Omarchy adds close first, right after setting the bar's options.",
-    "      if was == \"×\" then pcall(hl.config, { plugin = { hyprbars = supported() } }) end",
+    "      if was == \"×\" then",
+    "        pcall(hl.config, { plugin = { hyprbars = supported() } })",
+    "        -- Omarchy set its titlebar colours again (a workspace turning floating):",
+    "        -- the Window Style plugin's back, once it's loaded.",
+    "        if WINDOW_STYLE_RECOLOUR then pcall(WINDOW_STYLE_RECOLOUR) end",
+    "      end",
     "      if icons then spec.icon = icons[was] end",
     "      if colours then",
     "        spec.bg_color = colours[was]",
@@ -2224,7 +2340,7 @@ local function open(tab, index)
       .. '"themes":[%s],"current_theme":%s,"theme_look":%s,"other_theme_looks":%s,"sidebar":%s,"agent":%s,'
       .. '"omarchy":{"border_size":%d,"rounding":%d,"gaps":%d,"gaps_out":%d,"height":%s},"shadow":{"look":%s,"size":%s,"opacity":%s,"unfocused":%s,'
       .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s,'
-      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s}}',
+      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s}}',
     json_string(m and m.name or ""), tostring(dirty), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
     table.concat(present, ","), table.concat(palettes, ","), table.concat(unfocused, ","),
     table.concat(themes, ","), json_string(current_name), tostring(theme_looks[current_theme] ~= nil), tostring(other_looks),
@@ -2240,7 +2356,7 @@ local function open(tab, index)
     json(config.titlebar_buttons), json(config.titlebar_button_size), json(config.titlebar_height),
     json(config.titlebar_icons), json(config.titlebar_fade), json(config.titlebar_side), json(config.titlebar_padding), tostring(titlebar_has("icon_fade_ms")), json(config.border_animation), json(config.border_animation_repeat),
     -- The border windows get when no colour is set: the current theme's.
-    json(theme_active[1] and ("#" .. theme_active[1]) or ""), json(config.titlebar_colour))
+    json(theme_active[1] and ("#" .. theme_active[1]) or ""), json(config.titlebar_colour), json(config.titlebar_browser))
   hl.exec_cmd("omarchy-shell -q window-style-panel open " .. quote(payload))
 end
 
@@ -2436,6 +2552,7 @@ window_style = {
   set = set,
   reset = reset,
   share_look = share_look,
+  browser_colour = browser_colour,
   commit = commit,
   discard = discard,
   open = open,

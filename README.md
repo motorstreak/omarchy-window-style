@@ -63,7 +63,9 @@ Sidebars tab).
   padding, and whether the buttons show always or only while the pointer is
   over them, and the titlebar's colour (Omarchy's, made readable; the
   theme's background, so it blends with the terminal; any theme colour or
-  your own). Omarchy adds the buttons while the config loads, so these go in
+  your own), and browsers' titlebars in their tab strip's colour (read off a
+  focused browser's tab strip, remembered per theme; the theme's Chromium
+  seed until then). Omarchy adds the buttons while the config loads, so these go in
   `~/.config/hypr/window-style-titlebar.lua`, which a line the plugin adds to
   `hyprland.lua` loads first.
 - **Gradient borders of your own** (Border): First, Second and Third colour,
@@ -166,6 +168,7 @@ return {
   titlebar_padding = 18,               -- Omarchy's is 10
   titlebar_icons = "hover-buttons",    -- or "always"
   titlebar_colour = "background",      -- "" (Omarchy's), "background", a theme colour, or "#rrggbb"
+  titlebar_browser = true,             -- Chromium-based browsers: titlebar in their tab strip's colour
   themes = {                           -- looks of themes changed in the panel, by folder name
     ["tokyo-night"] = {
       all = { rounding = 12, opacity_unfocused = 0.7 },

@@ -194,6 +194,7 @@ Scope {
     { key: "titlebar_button_size", label: "Button size", hint: "Omarchy's are 20", type: "number", min: 14, max: 40, step: 1, unit: "px", global: true },
     { key: "titlebar_height", label: "Titlebar height", hint: "Omarchy's is 30", type: "number", min: 20, max: 56, step: 1, unit: "px", global: true },
     { key: "titlebar_colour", label: "Titlebar colour", hint: "Unset: Omarchy's, made readable; background: the theme's, as the terminal; ⌫ back", type: "colour", global: true, unset: "Omarchy's" },
+    { key: "titlebar_browser", label: "Browsers match their tab strip", hint: "Chromium and its kin: the titlebar in their tab strip's colour", type: "bool", global: true },
     { key: "titlebar_padding", label: "Edge padding", hint: "Space between the bar's ends and its title and buttons; Omarchy's is 10", type: "number", min: 0, max: 40, step: 1, unit: "px", global: true },
     { key: "titlebar_icons", label: "Show buttons", hint: titlebarFades ? "Always, while the pointer is over a button, or anywhere on the titlebar" : "Always, or only while the pointer is over a button",
       type: "enum", options: titlebarFades ? ["always", "hover-buttons", "hover-bar"] : ["always", "hover-buttons"], global: true }
@@ -207,7 +208,7 @@ Scope {
     { key: "border_animation_repeat", label: "Repeat", hint: "Loop: it keeps turning; once: one turn each time a window is focused", type: "enum",
       options: ["loop", "once"], global: true }
   ]
-  readonly property var titlebarDefaults: ({ titlebar_buttons: "omarchy", titlebar_button_size: 20, titlebar_height: 30, titlebar_icons: "always", titlebar_fade: 0, titlebar_side: "right", titlebar_padding: 10, titlebar_colour: "" })
+  readonly property var titlebarDefaults: ({ titlebar_buttons: "omarchy", titlebar_button_size: 20, titlebar_height: 30, titlebar_icons: "always", titlebar_fade: 0, titlebar_side: "right", titlebar_padding: 10, titlebar_colour: "", titlebar_browser: false })
   readonly property var terminalDefaults: ({ terminal_trail: false, terminal_bloom: false, terminal_bloom_strength: 0.35, terminal_bloom_size: 6 })
   function terminalSet() {
     for (var k in terminalDefaults) if (shadow[k] !== undefined && shadow[k] !== terminalDefaults[k]) return true
