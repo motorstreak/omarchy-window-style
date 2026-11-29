@@ -720,6 +720,19 @@ local function border_colours(kind, given)
       gradient = { colors = list, angle = math.floor((value(kind, "border_angle") or 45) + 0.5) % 360 }
     end
   end
+  -- The theme's own border with only an opacity set: all of a gradient
+  -- (Harbordark's, Labra's) at that opacity, as Omarchy's menus draw it, not
+  -- only its first colour.
+  local name = value(kind, "border_colour")
+  local opacity = value(kind, "border_opacity")
+  if gradient == nil and (name == nil or name == "theme") and opacity ~= nil and given == nil and theme_active_gradient then
+    local alpha = string.format("%02x", math.floor(math.max(0, math.min(1, opacity)) * 255 + 0.5))
+    local list = {}
+    for _, c in ipairs(theme_active_gradient.colors) do
+      list[#list + 1] = (c:gsub("^rgba%((%x%x%x%x%x%x)%x%x%)$", "rgba(%1" .. alpha .. ")"))
+    end
+    gradient = { colors = list, angle = theme_active_gradient.angle }
+  end
   return active,
     one(value(kind, "border_colour_unfocused"), value(kind, "border_opacity_unfocused"), own_inactive, theme_inactive),
     gradient
