@@ -19,6 +19,25 @@ Scope {
   id: root
 
   property bool open: false
+  // Changes preview at once and are kept only with Save (this theme, or all
+  // themes); closing unsaved undoes them (style.lua's commit / discard).
+  property bool dirty: false
+  property bool saveMenu: false
+  property int saveChoice: 0 // 0 this theme, 1 all themes
+  function commit(all) {
+    Quickshell.execDetached(["hyprctl", "eval", "window_style.commit('" + (all ? "all" : "theme") + "')"])
+    dirty = false
+    saveMenu = false
+    themeLook = !all && currentTheme !== ""
+    if (all) otherThemeLooks = false
+  }
+  // Closed by the person (Esc, a click outside): unsaved changes undone.
+  function dismiss() {
+    if (dirty) Quickshell.execDetached(["hyprctl", "eval", "window_style.discard()"])
+    dirty = false
+    saveMenu = false
+    open = false
+  }
   property string monitor: ""
   property var kinds: ({}) // kind -> option -> value or null
   property var present: ({})
@@ -70,7 +89,7 @@ Scope {
   // Nerd Font icons (the shell font carries them) for the kinds and the groups.
   readonly property var kindIcons: ({ all: String.fromCodePoint(0xf056e), tiled: String.fromCodePoint(0xf056d), floating: String.fromCodePoint(0xf05b2), popped: String.fromCodePoint(0xf03cc), scratchpad: String.fromCodePoint(0xf0219), sidebars: "\uebf3", pinned: String.fromCodePoint(0xf0403), terminal: "\uf489", menus: String.fromCodePoint(0xf035c), bar: "\ueb7f" })
   readonly property var sectionIcons: ({ "Bar": "\ueb7f", "Theme": String.fromCodePoint(0xf03d8), "Border": String.fromCodePoint(0xf05af),
-    "Look": String.fromCodePoint(0xf05cc), "Shadow": String.fromCodePoint(0xf0637), "Gaps": String.fromCodePoint(0xf084e),
+    "Look": String.fromCodePoint(0xf05cc), "Shadow": String.fromCodePoint(0xf0637), "Gaps": String.fromCodePoint(0xf084e), "Titlebar": String.fromCodePoint(0xf2d0),
     "Size": String.fromCodePoint(0xf0293), "Sidebar": "\uebf3", "Ghostty effects": String.fromCodePoint(0xf02a0),
     "New windows": String.fromCodePoint(0xf0704), "Themes": String.fromCodePoint(0xf08b5) })
   readonly property var tabs: {
@@ -158,6 +177,31 @@ Scope {
     { key: "terminal_bloom_strength", label: "Bloom strength", hint: "How strong the glow is; subtle is about 35%", type: "number", min: 0.05, max: 1, step: 0.05, unit: "%", global: true, needs: "terminal_bloom" },
     { key: "terminal_bloom_size", label: "Bloom size", hint: "How far the glow reaches; larger costs more GPU", type: "number", min: 2, max: 20, step: 1, unit: "px", global: true, needs: "terminal_bloom" }
   ]
+  // On All windows: the titlebars of floating workspaces (Omarchy's), their
+  // buttons and when they show. Showing them on hover of the whole bar, and
+  // fading them, need a titlebars plugin with icon_hover_area and
+  // icon_fade_ms (not Omarchy's yet): offered only with one.
+  readonly property bool titlebarFades: shadow.titlebar_fades === true
+  readonly property var titlebarRows: [
+    { key: "titlebar_buttons", label: "Button style", hint: "Minimize, maximize and close: Omarchy's characters, or icons", type: "enum",
+      options: ["omarchy", "outline", "thin", "bold", "circled", "circled-filled", "boxed", "boxed-filled", "traffic-lights", "traffic-lights-accent"], global: true },
+    { key: "titlebar_side", label: "Buttons side", hint: "Omarchy's are on the right; on the left in the Mac's order", type: "enum", options: ["right", "left"], global: true },
+    { key: "titlebar_button_size", label: "Button size", hint: "Omarchy's are 20", type: "number", min: 14, max: 40, step: 1, unit: "px", global: true },
+    { key: "titlebar_height", label: "Titlebar height", hint: "Omarchy's is 30", type: "number", min: 20, max: 56, step: 1, unit: "px", global: true },
+    { key: "titlebar_padding", label: "Edge padding", hint: "Space between the bar's ends and its title and buttons; Omarchy's is 10", type: "number", min: 0, max: 40, step: 1, unit: "px", global: true },
+    { key: "titlebar_icons", label: "Show buttons", hint: titlebarFades ? "Always, while the pointer is over a button, or anywhere on the titlebar" : "Always, or only while the pointer is over a button",
+      type: "enum", options: titlebarFades ? ["always", "hover-buttons", "hover-bar"] : ["always", "hover-buttons"], global: true }
+  ].concat(titlebarFades ? [
+    { key: "titlebar_fade", label: "Fade", hint: "How long the buttons take to fade in and out on hover", type: "number", min: 0, max: 600, step: 50, unit: "ms", global: true }
+  ] : [])
+  // On All windows: a gradient border turning around each window.
+  readonly property var borderAnimationRows: [
+    { key: "border_animation", label: "Animate gradient", hint: "A gradient border (like Labra's) turns around each window", type: "enum",
+      options: ["off", "slow", "medium", "fast"], global: true },
+    { key: "border_animation_repeat", label: "Repeat", hint: "Loop: it keeps turning; once: one turn each time a window is focused", type: "enum",
+      options: ["loop", "once"], global: true }
+  ]
+  readonly property var titlebarDefaults: ({ titlebar_buttons: "omarchy", titlebar_button_size: 20, titlebar_height: 30, titlebar_icons: "always", titlebar_fade: 0, titlebar_side: "right", titlebar_padding: 10 })
   readonly property var terminalDefaults: ({ terminal_trail: false, terminal_bloom: false, terminal_bloom_strength: 0.35, terminal_bloom_size: 6 })
   function terminalSet() {
     for (var k in terminalDefaults) if (shadow[k] !== undefined && shadow[k] !== terminalDefaults[k]) return true
@@ -173,7 +217,7 @@ Scope {
     { key: "_shared", label: "Set all other themes to this style", hint: "Every theme uses " + themeLabel(currentTheme) + "'s look; their own custom looks are deleted", type: "action" }
   ] : []
   // Rows are grouped under headings, in this order (stable within a group).
-  readonly property var sectionOrder: ["Bar", "Theme", "Border", "Look", "Shadow", "Gaps", "Size", "Sidebar", "Ghostty effects", "New windows", "Themes"]
+  readonly property var sectionOrder: ["Bar", "Theme", "Border", "Look", "Shadow", "Gaps", "Titlebar", "Size", "Sidebar", "Ghostty effects", "New windows", "Themes"]
   function sectionOf(row) {
     var k = row.key
     if (row.islands) return "Bar"
@@ -181,6 +225,7 @@ Scope {
     if (row.sidebar) return "Sidebar"
     if (k === "open_as") return "New windows"
     if (k.indexOf("terminal_") === 0) return "Ghostty effects"
+    if (k.indexOf("titlebar_") === 0) return "Titlebar"
     if (k === "theme") return "Theme"
     if (k.indexOf("border") === 0) return "Border"
     if (k === "shadow" || k.indexOf("shadow_") === 0) return "Shadow"
@@ -200,7 +245,7 @@ Scope {
     list.sort(function(a, b) { return a.s - b.s || a.i - b.i })
     return list.map(function(x) { return x.r })
   }
-  readonly property var rawRows: tab === "all" ? options.concat(gapRows).concat(shadowRows).concat(openRows).concat(agentOptions !== null ? agentRows : []).concat(sharedRows) : tab === "menus" ? menuRows : tab === "bar" ? barRows
+  readonly property var rawRows: tab === "all" ? options.concat(borderAnimationRows).concat(gapRows).concat(shadowRows).concat(titlebarRows).concat(openRows).concat(agentOptions !== null ? agentRows : []) : tab === "menus" ? menuRows : tab === "bar" ? barRows
     : tab === "terminal" ? terminalRows
     : tab === "scratchpad" ? scratchpadRows
     : tab === "tiled" ? options.concat(gapRows)
@@ -218,6 +263,7 @@ Scope {
     if (tab !== "all") return set(tab)
     for (var kind in kinds) if (set(kind)) return true
     if (terminalSet()) return true
+    for (var t in titlebarDefaults) if (shadow[t] !== undefined && shadow[t] !== titlebarDefaults[t]) return true
     // How windows open isn't part of the look: the reset leaves it.
     return shadow.look !== undefined && (shadow.look !== "glow" || shadow.size !== 6 || shadow.opacity !== 0.2 || shadow.unfocused === false)
   }
@@ -234,6 +280,8 @@ Scope {
     themes = Array.isArray(p.themes) ? p.themes : []
     currentTheme = String(p.current_theme || "")
     themeLook = p.theme_look === true
+    dirty = p.dirty === true
+    saveMenu = false
     otherThemeLooks = p.other_theme_looks === true
     confirmingShared = false
     omarchy = p.omarchy || {}
@@ -274,7 +322,7 @@ Scope {
     if (row.global) {
       var g = { shadow_look: shadow.look, shadow_size: shadow.size, shadow_opacity: shadow.opacity, shadow_unfocused: shadow.unfocused,
                 open_as: shadow.open_as }[row.key]
-      if (row.key.indexOf("terminal_") === 0) g = shadow[row.key]
+      if (row.key.indexOf("terminal_") === 0 || row.key.indexOf("titlebar_") === 0 || row.key.indexOf("border_animation") === 0) g = shadow[row.key]
       return { value: g, from: "own" }
     }
     // A row another kind's value shows (a menus' rounding: tiled windows').
@@ -334,7 +382,7 @@ Scope {
     else if (row.type === "theme") text = v === "current" ? "Omarchy's (" + themeLabel(currentTheme) + ")" : themeLabel(v)
     else if (typeof v !== "number" && row.unset) text = row.unset
     else if (typeof v !== "number") text = row.key.indexOf("opacity") === 0 || row.key === "background_opacity" ? "Omarchy's" : "theme's"
-    else text = row.unit === "%" ? Math.round(v * 100) + "%" : Math.round(v) + " px"
+    else text = row.unit === "%" ? Math.round(v * 100) + "%" : Math.round(v) + " " + (row.unit || "px")
     if (row.follows && l.from === row.follows) text += "  · " + row.follows
     else if (l.from === "floating") text += "  · floating"
     else if (l.from === "tiled") text += "  · tiled"
@@ -380,7 +428,7 @@ Scope {
   function store(key, v, global) {
     if (global) {
       var s = Object.assign({}, shadow)
-      s[key.indexOf("terminal_") === 0 ? key : { shadow_look: "look", shadow_size: "size", shadow_opacity: "opacity", shadow_unfocused: "unfocused",
+      s[key.indexOf("terminal_") === 0 || key.indexOf("titlebar_") === 0 || key.indexOf("border_animation") === 0 ? key : { shadow_look: "look", shadow_size: "size", shadow_opacity: "opacity", shadow_unfocused: "unfocused",
           open_as: "open_as" }[key]] = v
       shadow = s
     } else {
@@ -391,7 +439,7 @@ Scope {
     }
     send(key, v, global)
     // A look change: from now on the theme's own (how windows open isn't one).
-    if (key !== "open_as") themeLook = true
+    dirty = true
     // Another theme: its colours to pick from (the panel opens again with them).
     if (key === "theme") refresh.restart()
   }
@@ -485,14 +533,14 @@ Scope {
     var k = Object.assign({}, kinds)
     if (tab === "all") {
       for (var name in k) k[name] = {}
-      shadow = Object.assign({ look: "glow", size: 6, opacity: 0.2, unfocused: true, open_as: shadow.open_as }, terminalDefaults)
+      shadow = Object.assign({ look: "glow", size: 6, opacity: 0.2, unfocused: true, open_as: shadow.open_as, titlebar_fades: shadow.titlebar_fades }, terminalDefaults, titlebarDefaults)
     } else if (tab === "terminal") {
       shadow = Object.assign({}, shadow, terminalDefaults)
     } else {
       k[tab] = {}
     }
     kinds = k
-    themeLook = currentTheme !== ""
+    dirty = true
     index = rows.length - 1
     // After anything still waiting, which the reset then undoes.
     var q = Object.assign({}, queued)
@@ -561,7 +609,7 @@ Scope {
 
     MouseArea {
       anchors.fill: parent
-      onClicked: root.open = false
+      onClicked: root.dismiss()
     }
 
     BorderSurface {
@@ -587,10 +635,20 @@ Scope {
         focus: true
 
         Keys.onPressed: function(event) {
-          if (event.key === Qt.Key_Escape) {
+          if (root.saveMenu) {
+            // The save choices: ←→ pick, Enter saves, Esc goes back.
+            if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Tab) root.saveChoice = 1 - root.saveChoice
+            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) root.commit(root.saveChoice === 1)
+            else if (event.key === Qt.Key_Escape) root.saveMenu = false
+            event.accepted = true
+            return
+          }
+          if (event.key === Qt.Key_S && (event.modifiers & Qt.ControlModifier)) {
+            if (root.dirty) { root.saveMenu = true; root.saveChoice = 0 }
+          } else if (event.key === Qt.Key_Escape) {
             if (root.confirming) root.confirming = false
             else if (root.confirmingShared) root.confirmingShared = false
-            else root.open = false
+            else root.dismiss()
           } else if (event.key === Qt.Key_Tab) {
             root.switchTab(1)
           } else if (event.key === Qt.Key_Backtab) {
@@ -620,9 +678,11 @@ Scope {
       Column {
         id: header
         anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.right: saveRow.left
+        anchors.rightMargin: Style.space(12)
         anchors.top: parent.top
-        anchors.margins: Style.spacing.panelPadding
+        anchors.leftMargin: Style.spacing.panelPadding
+        anchors.topMargin: Style.spacing.panelPadding
         spacing: Style.space(2)
 
         Text {
@@ -640,13 +700,83 @@ Scope {
           visible: root.currentTheme !== ""
           width: parent.width
           textFormat: Text.PlainText
-          text: root.themeLook ? root.themeLabel(root.currentTheme) + "'s own look. Changes are saved for " + root.themeLabel(root.currentTheme) + " only."
-                               : "The look all themes share. Your first change gives " + root.themeLabel(root.currentTheme) + " its own look."
+          text: root.dirty ? "Unsaved changes: save them (Ctrl + S), or close to undo them."
+              : root.themeLook ? root.themeLabel(root.currentTheme) + "'s own look." : "The look all themes share."
           color: Commons.Color.menu.text
           opacity: 0.52
           font.family: Style.font.menuFamily
           font.pixelSize: Style.font.bodySmall
           elide: Text.ElideRight
+        }
+      }
+
+      // Save: the icon, lit while something is unsaved; it opens the two
+      // choices beside it.
+      Row {
+        id: saveRow
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Style.spacing.panelPadding
+        spacing: Style.space(6)
+        layoutDirection: Qt.RightToLeft
+
+        Rectangle {
+          width: Style.space(34)
+          height: width
+          radius: Style.cornerRadius
+          color: root.dirty ? Commons.Color.menu.selectedBackground : saveMouse.containsMouse ? Util.alpha(Commons.Color.menu.text, 0.06) : "transparent"
+          opacity: root.dirty ? 1 : 0.35
+
+          OpticalGlyph {
+            anchors.centerIn: parent
+            width: Style.space(20)
+            height: width
+            paintedSize: Style.space(16)
+            text: String.fromCodePoint(0xf0193) // content-save
+            fontSize: Style.font.body
+            color: root.dirty ? Commons.Color.menu.selectedText : Commons.Color.menu.text
+          }
+
+          MouseArea {
+            id: saveMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: if (root.dirty) { root.saveMenu = !root.saveMenu; root.saveChoice = 0 }
+          }
+        }
+
+        Repeater {
+          model: root.saveMenu ? ["Save for all themes", "Save for " + (root.currentTheme !== "" ? root.themeLabel(root.currentTheme) : "this theme")] : []
+
+          delegate: Rectangle {
+            required property string modelData
+            required property int index
+            // Drawn right to left: index 0 is "all themes" (choice 1).
+            readonly property bool current: root.saveChoice === (index === 0 ? 1 : 0)
+            width: choiceLabel.implicitWidth + Style.space(24)
+            height: Style.space(34)
+            radius: height / 2
+            color: current ? Commons.Color.menu.selectedBackground : "transparent"
+            border.color: Util.alpha(Commons.Color.menu.text, current ? 0 : 0.2)
+            border.width: 1
+
+            Text {
+              id: choiceLabel
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: modelData
+              color: parent.current ? Commons.Color.menu.selectedText : Commons.Color.menu.text
+              font.family: Style.font.menuFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              hoverEnabled: true
+              onEntered: root.saveChoice = index === 0 ? 1 : 0
+              onClicked: root.commit(index === 0)
+            }
+          }
         }
       }
 
@@ -657,8 +787,8 @@ Scope {
         anchors.bottom: parent.bottom
         anchors.margins: Style.spacing.panelPadding
         textFormat: Text.PlainText
-        text: root.tab === "terminal" ? "Tab next · ↑↓ choose · ←→ change · Enter on the last row · Esc close"
-            : "Tab next · ↑↓ choose · ←→ change · ⌫ back to " + (root.tab === "all" ? "Omarchy's" : root.parentLook) + " · Enter on reset · Esc close"
+        text: root.tab === "terminal" ? "Tab next · ↑↓ choose · ←→ change · Enter on the last row · Ctrl+S save · Esc close"
+            : "Tab next · ↑↓ choose · ←→ change · ⌫ back to " + (root.tab === "all" ? "Omarchy's" : root.parentLook) + " · Ctrl+S save · Esc close"
         color: Commons.Color.menu.text
         opacity: 0.45
         font.family: Style.font.menuFamily

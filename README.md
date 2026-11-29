@@ -38,7 +38,11 @@ Sidebars tab).
 - `Tab` / `Shift + Tab` (or a click) switch tabs: All windows, Tiled, Floating,
   Popped out, Scratchpad, Sidebars, Docked, Menus.
 - `↑` / `↓` choose a row; `←` / `→` (or a click) change it. A change shows at
-  once and is saved.
+  once, but is kept only when saved: the save icon (top right, lit while
+  something is unsaved, or `Ctrl + S`) offers **Save for <this theme>** and
+  **Save for all themes**. Closing the panel unsaved (`Esc`, a click outside)
+  undoes the changes. (The Sidebars tab's dim and margin, "Agent opens as" and
+  the bar's Islands switch belong to other plugins and save at once.)
 - On a kind's tab, values it takes from All windows are dimmed and marked
   "· all" (or "· Omarchy" where nothing is set); on Popped out, values it takes
   from Floating are marked "· floating", and on Scratchpad, those from Tiled
@@ -48,11 +52,21 @@ Sidebars tab).
   under the title says whose look you're changing. A theme you haven't
   changed uses the look all themes share; your first change while it's in use
   gives it its own (a copy of the shared look with that change), saved for
-  that theme only. Switching theme switches look. On All windows, **Set all
-  other themes to this style** (`Enter` twice) makes the look in use every
-  theme's: the custom looks of all other themes are deleted. How new windows
-  open and the mode keys are behaviour, not look: they're the same for every
-  theme.
+  that theme only. Switching theme switches look. **Save for all themes**
+  makes the look in use every theme's: the custom looks of all other themes
+  are deleted. How new windows open, the mode keys, the titlebars and the
+  border animation are the same for every theme.
+- **Titlebar** (All windows): the titlebars Omarchy gives windows on a
+  floating workspace. Button style (Omarchy's characters, Nerd Font icon sets,
+  or the Mac's traffic lights, also in the theme's accent), buttons side
+  (right, or left in the Mac's order), button size, titlebar height, edge
+  padding, and whether the buttons show always or only while the pointer is
+  over them. Omarchy adds the buttons while the config loads, so these go in
+  `~/.config/hypr/window-style-titlebar.lua`, which a line the plugin adds to
+  `hyprland.lua` loads first.
+- **Animate gradient** (Border): a theme whose border is a gradient (Labra's)
+  shows all of it, not only its first colour, and it can turn around the
+  focused window: off, slow, medium or fast, on a loop or once per focus.
 - **Theme**, at the top of each tab: the Omarchy theme that kind takes its
   colours from. The first choice, "Omarchy's", follows the theme Omarchy is
   using (and changes with it); it's what a tab has until you pick another. A sidebar given a theme of its
@@ -133,6 +147,15 @@ return {
   terminal_bloom = true,               -- Ghostty: bloom
   terminal_bloom_strength = 0.35,      -- 0 to 1
   terminal_bloom_size = 6,             -- pixels
+  border_animation = "medium",         -- "off", "slow", "medium", "fast": a gradient border turning
+  border_animation_repeat = "loop",    -- or "once": one turn per focus
+  titlebar_buttons = "traffic-lights", -- "omarchy", "outline", "thin", "bold", "circled", "circled-filled",
+                                       -- "boxed", "boxed-filled", "traffic-lights", "traffic-lights-accent"
+  titlebar_side = "right",             -- or "left" (the Mac's order)
+  titlebar_button_size = 14,           -- Omarchy's are 20
+  titlebar_height = 36,                -- Omarchy's is 30
+  titlebar_padding = 18,               -- Omarchy's is 10
+  titlebar_icons = "hover-buttons",    -- or "always"
   themes = {                           -- looks of themes changed in the panel, by folder name
     ["tokyo-night"] = {
       all = { rounding = 12, opacity_unfocused = 0.7 },

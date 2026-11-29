@@ -38,6 +38,13 @@ WINDOW_STYLE_LOADED = true
 
 local home = os.getenv("HOME")
 local state_home = os.getenv("XDG_STATE_HOME")
+-- Changes made in the panel preview at once but are saved only with its Save
+-- (this theme, or every theme); closing it without saving undoes them. A
+-- preview that needs a config load (titlebar buttons, height) keeps the
+-- unsaved state here meanwhile, loaded instead of the saved file. In the
+-- runtime directory, so a logout drops it.
+local pending_file = (os.getenv("XDG_RUNTIME_DIR") or ("/run/user/" .. (os.getenv("UID") or "1000"))) .. "/window-style-pending.lua"
+local dirty = false
 if state_home == nil or state_home == "" then
   state_home = home .. "/.local/state"
 end
@@ -100,7 +107,10 @@ local KINDS = { "all", "tiled", "floating", "popped", "scratchpad", "sidebars", 
 -- The options for every window at once.
 local GLOBALS = { "shadow_look", "shadow_size", "shadow_opacity", "shadow_unfocused", "open_as",
   "mode_keys", "key_mode", "key_pop", "key_dock", "key_drawer",
-  "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
+  "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size",
+  "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding",
+  "border_animation", "border_animation_repeat" }
+local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding" }
 local TERMINAL = { "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
 local is_global = {}
 for _, k in ipairs(GLOBALS) do
@@ -110,6 +120,8 @@ end
 -- open, the keys), so each theme remembers its own.
 local LOOK_GLOBALS = { "shadow_look", "shadow_size", "shadow_opacity", "shadow_unfocused",
   "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
+-- The titlebar settings are the same for every theme (a theme shuffle keeps
+-- the buttons where they are); "Reset everything" still resets them.
 local is_look_global = {}
 for _, k in ipairs(LOOK_GLOBALS) do
   is_look_global[k] = true
@@ -156,7 +168,48 @@ local defaults = {
   terminal_bloom = false,
   terminal_bloom_strength = 0.35,
   terminal_bloom_size = 6,
+  -- The titlebars Omarchy gives windows on a floating workspace: the style of
+  -- their minimize, maximize and close buttons ("omarchy": its own thin
+  -- characters; the rest Nerd Font icons, see TITLEBAR_STYLES), their size,
+  -- the bar's height, when the buttons show ("always", "hover-buttons": while
+  -- the pointer is over one, "hover-bar": anywhere on the bar) and how long
+  -- they take to fade in and out (ms). Hover over the bar and the fade need
+  -- Omarchy's titlebars plugin with icon_hover_area and icon_fade_ms.
+  titlebar_buttons = "omarchy",
+  titlebar_button_size = 20,
+  titlebar_height = 30,
+  titlebar_icons = "always", -- "hover-bar" and the fade need the newer plugin
+  titlebar_fade = 0,
+  -- Which end of the titlebar the buttons sit at: "right" (Omarchy's) or
+  -- "left", in the Mac's order there (close, minimize, maximize).
+  titlebar_side = "right",
+  -- The space between the bar's ends and its title and buttons (Omarchy's 10).
+  titlebar_padding = 10,
+  -- A gradient border (a theme's, like Labra's) turning around each window:
+  -- "off", or once every "slow" 12 s, "medium" 6 s, "fast" 2.5 s (Hyprland's
+  -- borderangle animation, looped).
+  border_animation = "off",
+  -- "loop": it keeps turning; "once": one turn each time a window is focused.
+  border_animation_repeat = "loop",
 }
+local BORDER_ANIMATION = { off = 0, slow = 120, medium = 60, fast = 25 }
+local TITLEBAR_STYLES = {
+  outline = { 0xf0374, 0xf0131, 0xf0156 }, -- minimize, maximize, close
+  thin = { 0xeaba, 0xeab9, 0xeab8 },
+  bold = { 0xf068, 0xf2d0, 0xf00d },
+  circled = { 0xf0377, 0xf0419, 0xf015a },
+  ["circled-filled"] = { 0xf0376, 0xf0417, 0xf0159 },
+  boxed = { 0xf06f2, 0xf0704, 0xf0158 },
+  ["boxed-filled"] = { 0xf0375, 0xf0416, 0xf0157 },
+}
+-- The Mac's traffic lights: round buttons in these colours (minimize,
+-- maximize, close; "accent": close in the theme's accent), their symbol shown
+-- while the pointer is over them, grey on unfocused windows.
+local TITLEBAR_LIGHTS = {
+  ["traffic-lights"] = { "f5bf4f", "61c554", "ed6a5e" },
+  ["traffic-lights-accent"] = { "8a8a84", "8a8a84", "accent" },
+}
+local TITLEBAR_ICONS = { always = true, ["hover-buttons"] = true, ["hover-bar"] = true }
 local OPEN_AS = { tiled = true, floating = true, popped = true, docked = true, workspace = true }
 
 local raw_themes
@@ -169,7 +222,12 @@ end
 
 do
   local problems = {}
-  local chunk, load_err = loadfile(home .. "/.config/omarchy/window-style.lua")
+  local pf = io.open(pending_file, "r")
+  if pf then
+    pf:close()
+    dirty = true
+  end
+  local chunk, load_err = loadfile(dirty and pending_file or (home .. "/.config/omarchy/window-style.lua"))
   local overrides = {}
   if chunk then
     local ok, result = pcall(chunk)
@@ -219,6 +277,26 @@ do
   if config.shadow_look ~= "glow" and config.shadow_look ~= "shadow" then
     problems[#problems + 1] = 'shadow_look must be "glow" or "shadow"'
     config.shadow_look = "glow"
+  end
+  if config.titlebar_buttons ~= "omarchy" and not TITLEBAR_STYLES[config.titlebar_buttons] and not TITLEBAR_LIGHTS[config.titlebar_buttons] then
+    problems[#problems + 1] = 'titlebar_buttons must be "omarchy", "outline", "thin", "bold", "circled", "circled-filled", "boxed", "boxed-filled", "traffic-lights" or "traffic-lights-accent"'
+    config.titlebar_buttons = "omarchy"
+  end
+  if BORDER_ANIMATION[config.border_animation] == nil then
+    problems[#problems + 1] = 'border_animation must be "off", "slow", "medium" or "fast"'
+    config.border_animation = "off"
+  end
+  if config.border_animation_repeat ~= "loop" and config.border_animation_repeat ~= "once" then
+    problems[#problems + 1] = 'border_animation_repeat must be "loop" or "once"'
+    config.border_animation_repeat = "loop"
+  end
+  if config.titlebar_side ~= "right" and config.titlebar_side ~= "left" then
+    problems[#problems + 1] = 'titlebar_side must be "right" or "left"'
+    config.titlebar_side = "right"
+  end
+  if not TITLEBAR_ICONS[config.titlebar_icons] then
+    problems[#problems + 1] = 'titlebar_icons must be "always", "hover-buttons" or "hover-bar"'
+    config.titlebar_icons = "always"
   end
   if not OPEN_AS[config.open_as] then
     problems[#problems + 1] = 'open_as must be "tiled", "floating", "popped", "docked" or "workspace"'
@@ -401,6 +479,33 @@ local function theme_border(option)
   end
 end
 local theme_active = { theme_border("general:col.active_border") }
+-- The whole of a theme's border when it's a gradient (Labra's: pink along the
+-- top, green down the sides), as Omarchy's menus draw it: windows that take
+-- the theme's border get all of it, not only its first colour.
+local function theme_gradient(option)
+  local g = hl.get_config(option)
+  if type(g) ~= "table" or type(g.colors) ~= "table" or #g.colors < 2 then
+    return nil
+  end
+  local colors = {}
+  for _, c in ipairs(g.colors) do
+    if type(c) == "number" then
+      c = string.format("0x%08X", c)
+    end
+    local alpha, rgb = tostring(c):match("^0[xX](%x%x)(%x%x%x%x%x%x)$")
+    if rgb == nil then
+      return nil
+    end
+    colors[#colors + 1] = string.format("rgba(%s%s)", rgb, alpha)
+  end
+  return { colors = colors, angle = math.floor((tonumber(g.angle) or 0) + 0.5) }
+end
+local theme_active_gradient = theme_gradient("general:col.active_border")
+-- The same as one window's border (set_prop takes a gradient as text, but
+-- drops its first colour: so that one is given twice).
+local function gradient_prop(g)
+  return g and (g.colors[1] .. " " .. table.concat(g.colors, " ") .. " " .. g.angle .. "deg") or nil
+end
 local theme_inactive = { theme_border("general:col.inactive_border") }
 -- Omarchy's own width and rounding, likewise, for an option set and then
 -- taken out again.
@@ -694,7 +799,9 @@ local function frame(window)
   local kind = popped and "popped" or (window.floating and "floating" or "tiled")
   local a, i = border_colours(kind)
   local ta, ti = border_colours("tiled")
-  a = a or ta or rgba_of(theme_active)
+  -- No colour of its own: the theme's, gradient and all ("unset" would leave
+  -- the window an empty border, not the theme's).
+  a = a or ta or gradient_prop(theme_active_gradient) or rgba_of(theme_active)
   i = i or ti or rgba_of(theme_inactive)
   local selector = "address:" .. window.address
   if a then
@@ -1096,7 +1203,10 @@ local function apply_titlebars()
   pcall(rule, "window-style-pinned-no-titlebar", { match = { pin = true }, ["hyprbars:no_bar"] = true })
   local bar = titlebar_colour()
   if bar then
-    pcall(hl.config, { plugin = { hyprbars = { bar_color = "rgb(" .. bar .. ")", inactive_button_color = "rgb(" .. bar .. ")" } } })
+    -- Unfocused buttons take the bar's colour (hidden), but traffic lights
+    -- stay as grey circles (their hook sets that colour).
+    pcall(hl.config, { plugin = { hyprbars = { bar_color = "rgb(" .. bar .. ")",
+      inactive_button_color = TITLEBAR_LIGHTS[config.titlebar_buttons] and "rgba(80808059)" or ("rgb(" .. bar .. ")") } } })
   end
 end
 
@@ -1111,7 +1221,7 @@ local function apply()
   end
   hl.config({ general = {
     border_size = math.floor(width or omarchy_border_size),
-    col = { active_border = active or theme_rgba(theme_active), inactive_border = inactive or theme_rgba(theme_inactive) },
+    col = { active_border = active or theme_active_gradient or theme_rgba(theme_active), inactive_border = inactive or theme_rgba(theme_inactive) },
   } })
   local rounding = math.floor(value("tiled", "rounding") or omarchy_rounding)
   hl.config({ decoration = { rounding = rounding } })
@@ -1471,14 +1581,7 @@ local function look_lines(lines, look, indent, keep_bar)
   end
 end
 -- `look_changed`: the look changed, so it's the current theme's from now on.
-local function save(look_changed)
-  if look_changed then
-    if current_theme ~= "" then
-      theme_looks[current_theme] = look_of(config)
-    else
-      shared_look = look_of(config)
-    end
-  end
+local function write_config(path)
   local lines = {
     "-- Window Style plugin: how windows look. Written by its settings panel",
     "-- (SUPER + ALT + W); edits here work too. `all` is every window; each",
@@ -1508,11 +1611,45 @@ local function save(look_changed)
   end
   lines[#lines + 1] = "}"
   -- Written through, so a link (dotfiles) stays a link.
-  local f = io.open(config_file, "w")
+  local f = io.open(path, "w")
   if f then
     f:write(table.concat(lines, "\n"), "\n")
     f:close()
   end
+end
+local function save(look_changed)
+  if look_changed then
+    if current_theme ~= "" then
+      theme_looks[current_theme] = look_of(config)
+    else
+      shared_look = look_of(config)
+    end
+  end
+  write_config(config_file)
+end
+-- The unsaved state, as the saved file would be with it (the current theme's
+-- own look, or the shared one), without touching what is saved.
+local function stash()
+  local shared, looks = shared_look, theme_looks
+  local copy = {}
+  for name, l in pairs(theme_looks) do
+    copy[name] = l
+  end
+  if current_theme ~= "" and theme_looks[current_theme] ~= nil then
+    copy[current_theme] = look_of(config)
+  else
+    shared_look = look_of(config)
+  end
+  theme_looks = copy
+  local ok, err = pcall(write_config, pending_file)
+  shared_look, theme_looks = shared, looks
+  if not ok then
+    error(err, 0)
+  end
+end
+local function mark()
+  dirty = true
+  stash()
 end
 
 -- Terminal effects ------------------------------------------------------------------
@@ -1620,6 +1757,184 @@ local function apply_terminal()
   end
 end
 
+-- The gradient border's turning (Hyprland's borderangle animation).
+local function apply_border_animation()
+  local speed = BORDER_ANIMATION[config.border_animation] or 0
+  if speed > 0 then
+    hl.animation({ leaf = "borderangle", enabled = true, speed = speed, bezier = "linear",
+      style = config.border_animation_repeat == "once" and "once" or "loop" })
+  else
+    hl.animation({ leaf = "borderangle", enabled = false })
+  end
+end
+
+-- Titlebars ---------------------------------------------------------------------------
+
+-- Whether Omarchy's titlebars plugin has the hover-over-the-bar and fade
+-- options (a newer or patched build); without them hover-bar acts as
+-- hover-buttons and there is no fade.
+local function titlebar_has(option)
+  local ok, v = pcall(hl.get_config, "plugin:hyprbars:" .. option)
+  return ok and v ~= nil
+end
+
+-- The bar's options that Omarchy sets on every config load, just before it
+-- adds the buttons; set again after it (from the buttons' hook below), and
+-- at once from the panel.
+local function titlebar_options()
+  local o = {
+    bar_height = math.max(16, math.min(64, math.floor(config.titlebar_height + 0.5))),
+    icon_on_hover = config.titlebar_icons ~= "always",
+    bar_buttons_alignment = config.titlebar_side == "left" and "left" or "right",
+    bar_padding = math.max(0, math.min(60, math.floor(config.titlebar_padding + 0.5))),
+  }
+  if titlebar_has("icon_hover_area") then
+    o.icon_hover_area = config.titlebar_icons == "hover-bar" and "bar" or "buttons"
+  end
+  if titlebar_has("icon_fade_ms") then
+    o.icon_fade_ms = math.max(0, math.min(2000, math.floor(config.titlebar_fade + 0.5)))
+  end
+  return o
+end
+local function apply_titlebar()
+  if not (hl.plugin and hl.plugin.hyprbars) then
+    return
+  end
+  hl.config({ plugin = { hyprbars = titlebar_options() } })
+end
+
+-- Omarchy adds its buttons (×, □, −) with hl.plugin.hyprbars.add_button while
+-- the config loads, and can't change them afterwards; this file is loaded by
+-- the shell after that. So their style and size go in a small file written
+-- here, ~/.config/hypr/window-style-titlebar.lua, which a line in hyprland.lua
+-- (added here, once, before Omarchy's toggles) loads first: it wraps
+-- add_button (and the plugin's loading, on a session's first config load) to
+-- give the buttons this style and size, and sets the bar's options again
+-- right after Omarchy does. A change to it reloads the config.
+local titlebar_hook = home .. "/.config/hypr/window-style-titlebar.lua"
+local titlebar_reloads = 0
+local function titlebar_hook_text()
+  local style = TITLEBAR_STYLES[config.titlebar_buttons]
+  local icons = "nil"
+  if style then
+    icons = string.format('{ ["−"] = %q, ["□"] = %q, ["×"] = %q }', utf8.char(style[1]), utf8.char(style[2]), utf8.char(style[3]))
+  end
+  local o = titlebar_options()
+  local lights = TITLEBAR_LIGHTS[config.titlebar_buttons]
+  local colours = "nil"
+  if lights then
+    local c = {}
+    for n, rgb in ipairs(lights) do
+      if rgb == "accent" then
+        rgb = colour_in(theme_colors, "accent") or theme_active[1] or "ed6a5e"
+      end
+      c[n] = string.format("%q", "rgba(" .. rgb .. "ff)")
+    end
+    colours = string.format('{ ["−"] = %s, ["□"] = %s, ["×"] = %s }', c[1], c[2], c[3])
+    -- The symbols in them: minus, plus, cross (Font Awesome's, bolder and
+    -- larger than the text characters at the plugin's 62% of the button).
+    icons = string.format('{ ["−"] = %q, ["□"] = %q, ["×"] = %q }', utf8.char(0xf068), utf8.char(0xf067), utf8.char(0xf00d))
+  end
+  return table.concat({
+    "-- Written by the Window Style plugin (SUPER + CTRL + ALT + S, All windows, Titlebar).",
+    "-- Loaded from hyprland.lua before Omarchy adds its titlebar buttons; rewritten on every change.",
+    "local icons = " .. icons,
+    "local colours = " .. colours,
+    "local size = " .. math.max(10, math.min(48, math.floor(config.titlebar_button_size + 0.5))),
+    "local left = " .. tostring(config.titlebar_side == "left"),
+    string.format("local options = { bar_height = %d, bar_padding = %d, icon_on_hover = %s, icon_hover_area = %q, icon_fade_ms = %d, bar_buttons_alignment = %q%s }",
+      o.bar_height, o.bar_padding, tostring(o.icon_on_hover or lights ~= nil), config.titlebar_icons == "hover-bar" and "bar" or "buttons",
+      math.max(0, math.min(2000, math.floor(config.titlebar_fade + 0.5))), o.bar_buttons_alignment,
+      lights and ', button_rounding = -1, inactive_button_color = "rgba(80808059)"' or ""),
+    -- The titlebar's own clear background for the buttons (shared_bindings.lua)
+    -- leaves coloured ones alone while this says so.
+    "WINDOW_STYLE_TITLEBAR_COLOURS = colours ~= nil",
+    "",
+    "-- Options an older titlebars plugin doesn't have are left out.",
+    "local function supported()",
+    "  local o = {}",
+    "  for k, v in pairs(options) do",
+    "    -- An unknown option reads as nil (no error); setting one is a config error.",
+    "    local ok, have = pcall(hl.get_config, \"plugin:hyprbars:\" .. k)",
+    "    if ok and have ~= nil then o[k] = v end",
+    "  end",
+    "  return o",
+    "end",
+    "local function wrap()",
+    "  local bars = hl.plugin and hl.plugin.hyprbars",
+    "  if not bars or not bars.add_button or WINDOW_STYLE_TITLEBAR_HOOKED == bars.add_button then return end",
+    "  local add_button = bars.add_button",
+    "  local held",
+    "  bars.add_button = function(spec)",
+    "    if type(spec) == \"table\" and (spec.icon == \"−\" or spec.icon == \"□\" or spec.icon == \"×\") then",
+    "      local was = spec.icon",
+    "      -- Omarchy adds close first, right after setting the bar's options.",
+    "      if was == \"×\" then pcall(hl.config, { plugin = { hyprbars = supported() } }) end",
+    "      if icons then spec.icon = icons[was] end",
+    "      if colours then",
+    "        spec.bg_color = colours[was]",
+    "        spec.fg_color = \"rgba(000000aa)\"",
+    "      end",
+    "      spec.size = size",
+    "      -- On the left, the Mac's order: close, minimize, maximize (Omarchy adds",
+    "      -- close, maximize, minimize, the first one at the edge).",
+    "      if left and was == \"□\" then held = spec; return end",
+    "      local r = add_button(spec)",
+    "      if left and was == \"−\" and held then add_button(held); held = nil end",
+    "      return r",
+    "    end",
+    "    return add_button(spec)",
+    "  end",
+    "  WINDOW_STYLE_TITLEBAR_HOOKED = bars.add_button",
+    "end",
+    "wrap()",
+    -- The gradient's turning, set while the config loads: set only afterwards
+    -- (by the shell), every reload left it off for a moment, and a window
+    -- whose turn ended then never turned again.
+    (BORDER_ANIMATION[config.border_animation] or 0) > 0
+      and string.format('pcall(hl.animation, { leaf = "borderangle", enabled = true, speed = %d, bezier = "linear", style = %q })',
+        BORDER_ANIMATION[config.border_animation], config.border_animation_repeat == "once" and "once" or "loop")
+      or "-- (the border gradient doesn't turn)",
+    "if hl.plugin and hl.plugin.load then",
+    "  local load = hl.plugin.load",
+    "  hl.plugin.load = function(...)",
+    "    local r = { load(...) }",
+    "    wrap()",
+    "    return table.unpack(r)",
+    "  end",
+    "end",
+    "",
+  }, "\n")
+end
+-- Writes the file (and the hyprland.lua line); true when it changed.
+local function sync_titlebar_hook()
+  local default = config.titlebar_buttons == defaults.titlebar_buttons and config.titlebar_button_size == defaults.titlebar_button_size
+    and config.titlebar_height == defaults.titlebar_height and config.titlebar_icons == defaults.titlebar_icons
+    and config.titlebar_fade == defaults.titlebar_fade and config.titlebar_side == defaults.titlebar_side
+    and config.titlebar_padding == defaults.titlebar_padding and config.border_animation == defaults.border_animation and config.border_animation_repeat == defaults.border_animation_repeat
+  -- Never set: nothing is written.
+  if default and read_file(titlebar_hook) == nil then
+    return false
+  end
+  local changed = write_if_changed(titlebar_hook, titlebar_hook_text())
+  local main_path = home .. "/.config/hypr/hyprland.lua"
+  local main = read_file(main_path)
+  if main and not main:find("window-style-titlebar.lua", 1, true) then
+    local line = '-- Added by the Window Style plugin: its titlebar buttons, before Omarchy adds them.\n'
+      .. 'do local path = os.getenv("HOME") .. "/.config/hypr/window-style-titlebar.lua"; if io.open(path, "r") then dofile(path) end end\n'
+    local at = main:find('require%("default%.hypr%.toggles"%)')
+    if at then
+      local f = io.open(main_path, "w")
+      if f then
+        f:write(main:sub(1, at - 1) .. line .. main:sub(at))
+        f:close()
+        changed = true
+      end
+    end
+  end
+  return changed
+end
+
 -- One change from the panel: applied at once, then saved. `option` nil-valued
 -- (`value` nil) takes it out, back to all windows' (or Omarchy's).
 local function set(kind, option, v)
@@ -1629,25 +1944,53 @@ local function set(kind, option, v)
     end
     config[kind][option] = v
   elseif option == nil and is_global[kind] then
-    if type(v) ~= type(defaults[kind]) or (kind == "open_as" and not OPEN_AS[v]) then
+    if type(v) ~= type(defaults[kind]) or (kind == "open_as" and not OPEN_AS[v])
+        or (kind == "titlebar_buttons" and v ~= "omarchy" and not TITLEBAR_STYLES[v] and not TITLEBAR_LIGHTS[v])
+        or (kind == "titlebar_side" and v ~= "right" and v ~= "left")
+        or (kind == "border_animation" and BORDER_ANIMATION[v] == nil)
+        or (kind == "border_animation_repeat" and v ~= "loop" and v ~= "once")
+        or (kind == "titlebar_icons" and not TITLEBAR_ICONS[v]) then
       return
     end
     config[kind] = v
     -- Only that changes: the rest stays as it is.
     if kind == "open_as" then
       apply_open_as()
+    elseif kind == "border_animation" or kind == "border_animation_repeat" then
+      guard("animating the border", apply_border_animation)()
+      guard("animating the border", sync_titlebar_hook)()
+    elseif kind == "titlebar_buttons" or kind == "titlebar_button_size" or kind == "titlebar_side" then
+      -- The buttons are added again on a config load (the preview kept).
+      mark()
+      guard("styling the titlebars", sync_titlebar_hook)()
+      hl.exec_cmd("hyprctl reload")
+      return
+    elseif kind:sub(1, 9) == "titlebar_" then
+      guard("styling the titlebars", apply_titlebar)()
+      guard("styling the titlebars", sync_titlebar_hook)()
+      -- Open windows' bars take a new height or padding only on a config
+      -- load: one, once the arrows rest.
+      if kind == "titlebar_height" or kind == "titlebar_padding" then
+        titlebar_reloads = (titlebar_reloads or 0) + 1
+        local mine = titlebar_reloads
+        hl.timer(function()
+          if mine == titlebar_reloads then
+            hl.exec_cmd("hyprctl reload")
+          end
+        end, { timeout = 600, type = "oneshot" })
+      end
     elseif kind:sub(1, 9) == "terminal_" then
       guard("the terminal effects", apply_terminal)()
     else
       apply_shadow()
     end
-    save(is_look_global[kind])
+    mark()
     return
   else
     return
   end
   apply()
-  save(true)
+  mark()
 end
 
 -- A kind (or everything, for "everything"; "terminal" for the terminal
@@ -1658,7 +2001,7 @@ local function reset(kind)
       config[k] = defaults[k]
     end
     guard("the terminal effects", apply_terminal)()
-    save(true)
+    mark()
     return
   end
   -- Everything of the look: how windows open and the keys are the same for
@@ -1670,6 +2013,12 @@ local function reset(kind)
     for _, k in ipairs(LOOK_GLOBALS) do
       config[k] = defaults[k]
     end
+    for _, k in ipairs(TITLEBAR) do
+      config[k] = defaults[k]
+    end
+    config.border_animation = defaults.border_animation
+    config.border_animation_repeat = defaults.border_animation_repeat
+    guard("animating the border", apply_border_animation)()
   elseif config[kind] ~= nil then
     config[kind] = {}
   else
@@ -1679,7 +2028,11 @@ local function reset(kind)
   if kind == "everything" then
     guard("the terminal effects", apply_terminal)()
   end
-  save(true)
+  mark()
+  if kind == "everything" then
+    guard("styling the titlebars", sync_titlebar_hook)()
+    hl.exec_cmd("hyprctl reload") -- the titlebar buttons as Omarchy's again
+  end
 end
 
 -- Every theme takes the look in use: it becomes the shared look, and the looks
@@ -1688,6 +2041,30 @@ local function share_look()
   shared_look = look_of(config)
   theme_looks = {}
   save(false)
+end
+
+-- The panel's Save: the changes become this theme's own look ("theme"), or
+-- every theme's ("all": the looks themes had of their own are gone). How
+-- windows open, the keys and the titlebars are the same for every theme.
+local function commit(scope)
+  if scope == "all" then
+    share_look()
+  else
+    save(true)
+  end
+  os.remove(pending_file)
+  dirty = false
+end
+
+-- Closing the panel unsaved: back to what is saved (a config load reads it,
+-- and puts back the titlebar buttons too).
+local function discard()
+  if not dirty then
+    return
+  end
+  os.remove(pending_file)
+  dirty = false
+  hl.exec_cmd("hyprctl reload")
 end
 
 -- The settings panel -----------------------------------------------------------------
@@ -1778,11 +2155,12 @@ local function open(tab, index)
   end
   local m = hl.get_active_monitor()
   local payload = string.format(
-    '{"monitor":%s,"tab":%s,"index":%d,"kinds":{%s},"present":{%s},"palettes":{%s},"unfocused":{%s},'
+    '{"monitor":%s,"dirty":%s,"tab":%s,"index":%d,"kinds":{%s},"present":{%s},"palettes":{%s},"unfocused":{%s},'
       .. '"themes":[%s],"current_theme":%s,"theme_look":%s,"other_theme_looks":%s,"sidebar":%s,"agent":%s,'
       .. '"omarchy":{"border_size":%d,"rounding":%d,"gaps":%d,"gaps_out":%d,"height":%s},"shadow":{"look":%s,"size":%s,"opacity":%s,"unfocused":%s,'
-      .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s}}',
-    json_string(m and m.name or ""), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
+      .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s,'
+      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s}}',
+    json_string(m and m.name or ""), tostring(dirty), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
     table.concat(present, ","), table.concat(palettes, ","), table.concat(unfocused, ","),
     table.concat(themes, ","), json_string(current_name), tostring(theme_looks[current_theme] ~= nil), tostring(other_looks),
     -- The Sidebar plugin's own look options (dim behind, margin), on the
@@ -1793,7 +2171,9 @@ local function open(tab, index)
     omarchy_border_size, omarchy_rounding, omarchy_gaps, omarchy_gaps_out, json(OMARCHY_HEIGHT),
     json(config.shadow_look), json(config.shadow_size), json(config.shadow_opacity),
     json(config.shadow_unfocused), json(config.open_as), json(config.terminal_trail), json(config.terminal_bloom),
-    json(config.terminal_bloom_strength), json(config.terminal_bloom_size))
+    json(config.terminal_bloom_strength), json(config.terminal_bloom_size),
+    json(config.titlebar_buttons), json(config.titlebar_button_size), json(config.titlebar_height),
+    json(config.titlebar_icons), json(config.titlebar_fade), json(config.titlebar_side), json(config.titlebar_padding), tostring(titlebar_has("icon_fade_ms")), json(config.border_animation), json(config.border_animation_repeat))
   hl.exec_cmd("omarchy-shell -q window-style-panel open " .. quote(payload))
 end
 
@@ -1989,6 +2369,8 @@ window_style = {
   set = set,
   reset = reset,
   share_look = share_look,
+  commit = commit,
+  discard = discard,
   open = open,
   apply = apply,
   write_menus = write_menus,
@@ -2011,6 +2393,20 @@ hl.timer(guard("binding the mode keys", bind_mode_keys), { timeout = 100, type =
 -- looks once the others have loaded too.
 guard("applying the window style", apply)()
 guard("the terminal effects", apply_terminal)()
+guard("animating the border", apply_border_animation)()
+-- The titlebars: this theme's settings may differ from what the config just
+-- loaded with (a theme change); then the file is rewritten and the config
+-- loaded again, once.
+do
+  local ok, changed = pcall(sync_titlebar_hook)
+  if not ok then
+    guard("styling the titlebars", error)(changed)
+  elseif changed then
+    hl.exec_cmd("hyprctl reload")
+  else
+    guard("styling the titlebars", apply_titlebar)()
+  end
+end
 hl.timer(guard("restyling sidebars and pinned windows", function()
   if type(sidebar) == "table" and sidebar.retheme then
     sidebar.retheme()
