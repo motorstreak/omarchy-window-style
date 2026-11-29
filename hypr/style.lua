@@ -662,18 +662,18 @@ end
 local missing = {} -- colour names already reported
 local function border_colours(kind, given)
   local colors, own_active, own_inactive = kind_colors(kind, given)
-  -- Unset ("theme's border"): the border of the theme in use, as when nothing
-  -- is set at all, even with only an opacity given (a sidebar with a theme
-  -- of its own keeps that one's). "theme" by name: the tab's theme's.
+  -- "theme's border" (unset, or chosen by name): the border of the theme in
+  -- use, with or without an opacity (a sidebar with a theme of its own keeps
+  -- that one's). Named colours (accent, palette...) are the tab's theme's.
   local function one(name, opacity, theme, current)
     if name == nil and opacity == nil then
       return nil
     end
-    if name == nil and given == nil and current[1] then
+    if (name == nil or name == "theme") and given == nil and current[1] then
       theme = current
     end
     local rgb, alpha = theme[1], theme[2]
-    if name ~= nil and name ~= "theme" then
+    if name ~= nil and name ~= "theme" then -- (else the theme's border, above)
       rgb = colour_in(colors, name)
       alpha = 255
       if rgb == nil then
@@ -708,7 +708,7 @@ local function border_colours(kind, given)
     for n, name in ipairs({ second or "none", third or "none" }) do
       if extra(name) then
         -- "theme": the theme's own border colour.
-        local rgb = name == "theme" and own_active[1] or colour_in(colors, name)
+        local rgb = name == "theme" and ((given == nil and theme_active[1]) or own_active[1]) or colour_in(colors, name)
         local own = value(kind, "border_opacity_" .. (n + 1))
         local a = own and string.format("%02x", math.floor(math.max(0, math.min(1, own)) * 255 + 0.5)) or alpha or "ff"
         if rgb then
@@ -2295,7 +2295,8 @@ local function open(tab, index)
           json_string(label), json_string("#" .. hex))
       end
     end
-    add("theme", "theme's border", a[1])
+    -- "theme's border" is always the theme in use's (as the border it sets).
+    add("theme", "theme's border", theme_active[1] or a[1])
     add("accent", "accent", colour_in(colors, "accent"))
     add("foreground", "text colour", colour_in(colors, "foreground"))
     add("background", "background", colour_in(colors, "background"))
