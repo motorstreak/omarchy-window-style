@@ -107,10 +107,15 @@ Scope {
   readonly property var options: [
     { key: "theme", label: "Theme", hint: "The Omarchy theme its colours come from", type: "theme" },
     { key: "border", label: "Border", hint: "Off: no border, whatever the rows below say", type: "bool" },
-    { key: "border_colour", label: "Border colour", hint: "Focused, from the theme's colours", type: "colour", needs: "border" },
+    { key: "border_colour", label: "First colour", hint: "The focused border's colour (the first of a gradient), from the theme's colours", type: "colour", needs: "border" },
+    { key: "border_opacity", label: "First colour opacity", hint: "Focused; 0 is clear, 100 solid", type: "number", min: 0, max: 1, step: 0.05, unit: "%", needs: "border" },
+    { key: "border_colour_2", label: "Second colour", hint: "Makes the focused border a gradient; none: one colour", type: "colour", needs: "border", unset: "none" },
+    { key: "border_opacity_2", label: "Second colour opacity", hint: "0 is clear, 100 solid; unset: as the first", type: "number", min: 0, max: 1, step: 0.05, unit: "%", needs: "border", unset: "as first", start: 1 },
+    { key: "border_colour_3", label: "Third colour", hint: "A third colour in the gradient", type: "colour", needs: "border", unset: "none" },
+    { key: "border_opacity_3", label: "Third colour opacity", hint: "0 is clear, 100 solid; unset: as the first", type: "number", min: 0, max: 1, step: 0.05, unit: "%", needs: "border", unset: "as first", start: 1 },
+    { key: "border_angle", label: "Gradient angle", hint: "Which way the gradient runs", type: "number", min: 0, max: 345, step: 15, unit: "°", needs: "border", unset: "45°", start: 45 },
     { key: "border_colour_unfocused", label: "Unfocused border colour", hint: "From the theme's colours", type: "colour", needs: "border", unfocused: true },
     { key: "border_size", label: "Border width", hint: "Omarchy's windows have 2", type: "number", min: 0, max: 20, step: 1, unit: "px", needs: "border" },
-    { key: "border_opacity", label: "Border opacity", hint: "Focused; 0 is clear, 100 solid", type: "number", min: 0, max: 1, step: 0.05, unit: "%", needs: "border" },
     { key: "border_opacity_unfocused", label: "Unfocused border opacity", hint: "0 is clear, 100 solid", type: "number", min: 0, max: 1, step: 0.05, unit: "%", needs: "border" },
     { key: "rounding", label: "Rounding", hint: "Corner radius", type: "number", min: 0, max: 50, step: 2, unit: "px" },
     { key: "shadow", label: "Shadow", hint: "In the look set on All windows", type: "bool" },
@@ -282,6 +287,7 @@ Scope {
     themeLook = p.theme_look === true
     dirty = p.dirty === true
     saveMenu = false
+    typing = false
     otherThemeLooks = p.other_theme_looks === true
     confirmingShared = false
     omarchy = p.omarchy || {}
@@ -367,10 +373,37 @@ Scope {
   }
 
   function swatch(row) {
-    var v = lookup(row).value
+    var l = lookup(row), v = l.value
     if (row.unfocused && v === "theme") return unfocusedHex[tab] || ""
+    // Unset, the focused border is the current theme's (whatever theme this
+    // tab takes its colours from).
+    if (row.key === "border_colour" && l.from === "omarchy" && shadow.theme_border) return shadow.theme_border
     var c = colourOf(v)
+    if (!c && typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v)) return v
     return c ? c.hex : ""
+  }
+  // Typing a colour of your own on a colour row: "#", six hex digits, Enter.
+  property bool typing: false
+  onIndexChanged: typing = false
+  onTabChanged: typing = false
+  property string typed: ""
+  // The picker's colour: hue, saturation, brightness (0 to 1).
+  property real pickH: 0
+  property real pickS: 1
+  property real pickV: 1
+  function startTyping() {
+    if (index >= rows.length || rows[index].type !== "colour" || !enabled(rows[index]) || rows[index].follows) return
+    typing = true
+    typed = ""
+    // The picker starts at the row's colour.
+    var hex = swatch(rows[index])
+    if (hex) {
+      var c = Qt.color(hex)
+      pickH = Math.max(0, c.hsvHue)
+      pickS = c.hsvSaturation
+      pickV = c.hsvValue
+      typed = String(hex).replace("#", "").substring(0, 6)
+    }
   }
 
   function shown(row) {
@@ -378,11 +411,11 @@ Scope {
     var l = lookup(row), v = l.value, text
     if (row.type === "bool") text = v === true ? "On" : "Off"
     else if (row.type === "enum") text = String(v)
-    else if (row.type === "colour") { var c = colourOf(v); text = c ? c.label : v ? String(v) : "theme's" }
+    else if (row.type === "colour") { var c = colourOf(v); text = c ? c.label : v && v !== "none" ? String(v) : (row.unset || "theme's") }
     else if (row.type === "theme") text = v === "current" ? "Omarchy's (" + themeLabel(currentTheme) + ")" : themeLabel(v)
     else if (typeof v !== "number" && row.unset) text = row.unset
     else if (typeof v !== "number") text = row.key.indexOf("opacity") === 0 || row.key === "background_opacity" ? "Omarchy's" : "theme's"
-    else text = row.unit === "%" ? Math.round(v * 100) + "%" : Math.round(v) + " " + (row.unit || "px")
+    else text = row.unit === "%" ? Math.round(v * 100) + "%" : row.unit === "°" ? Math.round(v) + "°" : Math.round(v) + " " + (row.unit || "px")
     if (row.follows && l.from === row.follows) text += "  · " + row.follows
     else if (l.from === "floating") text += "  · floating"
     else if (l.from === "tiled") text += "  · tiled"
@@ -393,7 +426,7 @@ Scope {
 
   function luaValue(v) {
     if (v === null || v === undefined) return "nil"
-    if (typeof v === "string") return "'" + v.replace(/[^A-Za-z0-9_.-]/g, "") + "'"
+    if (typeof v === "string") return "'" + v.replace(/[^A-Za-z0-9_.#-]/g, "") + "'"
     return String(v)
   }
 
@@ -493,7 +526,7 @@ Scope {
       }
       v = colours[((at < 0 ? 0 : at + step) + colours.length) % colours.length].name
     } else {
-      if (typeof v !== "number") v = row.unset ? row.max : row.key.indexOf("opacity") === 0 || row.key === "background_opacity" ? 1 : row.min
+      if (typeof v !== "number") v = row.start !== undefined ? row.start : row.unset ? row.max : row.key.indexOf("opacity") === 0 || row.key === "background_opacity" ? 1 : row.min
       else v = Math.min(row.max, Math.max(row.min, Math.round((v + step * row.step) / row.step) * row.step))
       v = Math.round(v * 1000) / 1000
     }
@@ -635,6 +668,22 @@ Scope {
         focus: true
 
         Keys.onPressed: function(event) {
+          if (root.typing) {
+            var t = event.text
+            if (event.key === Qt.Key_Escape) root.typing = false
+            else if (event.key === Qt.Key_Backspace) root.typed = root.typed.slice(0, -1)
+            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+              if (root.typed.length === 6) root.store(root.rows[root.index].key, "#" + root.typed.toLowerCase(), root.rows[root.index].global)
+              root.typing = false
+            } else if (/^[0-9a-fA-F]$/.test(t) && root.typed.length < 6) root.typed += t
+            event.accepted = true
+            return
+          }
+          if (event.key === Qt.Key_NumberSign || event.text === "#") {
+            root.startTyping()
+            event.accepted = true
+            return
+          }
           if (root.saveMenu) {
             // The save choices: ←→ pick, Enter saves, Esc goes back.
             if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Tab) root.saveChoice = 1 - root.saveChoice
@@ -788,7 +837,8 @@ Scope {
         anchors.margins: Style.spacing.panelPadding
         textFormat: Text.PlainText
         text: root.tab === "terminal" ? "Tab next · ↑↓ choose · ←→ change · Enter on the last row · Ctrl+S save · Esc close"
-            : "Tab next · ↑↓ choose · ←→ change · ⌫ back to " + (root.tab === "all" ? "Omarchy's" : root.parentLook) + " · Ctrl+S save · Esc close"
+            : root.typing ? "Pick a colour, or type six hex digits · Enter sets it · Esc closes"
+            : "Tab next · ↑↓ choose · ←→ change" + (root.index < root.rows.length && root.rows[root.index].type === "colour" ? " · # own colour" : "") + " · ⌫ back to " + (root.tab === "all" ? "Omarchy's" : root.parentLook) + " · Ctrl+S save · Esc close"
         color: Commons.Color.menu.text
         opacity: 0.45
         font.family: Style.font.menuFamily
@@ -1019,8 +1069,11 @@ Scope {
                 }
 
                 Rectangle {
-                  readonly property string hex: { root.kinds; root.tab; return row.modelData.type === "colour" ? root.swatch(row.modelData) : "" }
-                  visible: hex !== ""
+                  z: 2
+                  readonly property bool typingHere: root.typing && row.current
+                  readonly property string hex: { root.kinds; root.tab; root.typed; if (typingHere) return root.typed.length === 6 ? "#" + root.typed : ""; return row.modelData.type === "colour" ? root.swatch(row.modelData) : "" }
+                  // Colour rows always show a swatch; clicking it types a colour.
+                  visible: hex !== "" || row.modelData.type === "colour"
                   anchors.right: value.left
                   anchors.rightMargin: Style.space(8)
                   anchors.verticalCenter: parent.verticalCenter
@@ -1030,6 +1083,15 @@ Scope {
                   color: hex || "transparent"
                   border.color: Util.alpha(Commons.Color.menu.text, 0.3)
                   border.width: 1
+
+                  MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -Style.space(4)
+                    onClicked: {
+                      root.index = row.index
+                      root.startTyping()
+                    }
+                  }
                 }
 
                 Text {
@@ -1038,7 +1100,7 @@ Scope {
                   anchors.rightMargin: Style.space(14)
                   anchors.verticalCenter: parent.verticalCenter
                   textFormat: Text.PlainText
-                  text: { root.kinds; root.shadow; root.tab; root.confirmingShared; var arrows = row.modelData.type !== "bool" && row.modelData.type !== "action" && !row.modelData.follows; return (arrows ? "‹  " : "") + root.shown(row.modelData) + (arrows ? "  ›" : "") }
+                  text: { root.kinds; root.shadow; root.tab; root.confirmingShared; root.typed; if (root.typing && row.current) return "#" + root.typed + "▏"; var arrows = row.modelData.type !== "bool" && row.modelData.type !== "action" && !row.modelData.follows; return (arrows ? "‹  " : "") + root.shown(row.modelData) + (arrows ? "  ›" : "") }
                   color: row.current ? Commons.Color.menu.selectedText : Commons.Color.menu.text
                   // Inherited: dimmed.
                   opacity: row.source.from === "own" ? 1 : 0.5
@@ -1052,6 +1114,107 @@ Scope {
                     root.index = row.index
                     root.confirming = false
                     root.change(row.modelData, row.modelData.type !== "bool" && mouse.x < width / 2 ? -1 : 1)
+                  }
+                }
+              }
+
+              // The colour picker, under a colour row while typing a colour:
+              // saturation and brightness (the square), hue (the strip).
+              Item {
+                id: picker
+                readonly property bool shown: root.typing && root.index === entry.index
+                visible: shown
+                width: column.width
+                height: shown ? Style.space(150) : 0
+                readonly property color hueColour: Qt.hsva(root.pickH, 1, 1, 1)
+                function apply(final) {
+                  var c = Qt.hsva(root.pickH, root.pickS, root.pickV, 1)
+                  root.typed = c.toString().substring(1, 7)
+                  if (final) root.store(entry.modelData.key, "#" + root.typed, entry.modelData.global)
+                }
+
+                Rectangle {
+                  id: sv
+                  x: Style.space(14)
+                  y: Style.space(8)
+                  width: parent.width - Style.space(28) - hue.width - Style.space(12)
+                  height: parent.height - Style.space(16)
+                  radius: Style.cornerRadius
+                  gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "white" }
+                    GradientStop { position: 1; color: picker.hueColour }
+                  }
+                  Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    gradient: Gradient {
+                      GradientStop { position: 0; color: "transparent" }
+                      GradientStop { position: 1; color: "black" }
+                    }
+                  }
+                  Rectangle {
+                    width: Style.space(12)
+                    height: width
+                    radius: width / 2
+                    x: root.pickS * sv.width - width / 2
+                    y: (1 - root.pickV) * sv.height - height / 2
+                    color: "transparent"
+                    border.color: root.pickV > 0.5 ? "black" : "white"
+                    border.width: 2
+                  }
+                  MouseArea {
+                    anchors.fill: parent
+                    function pick(m, final) {
+                      root.pickS = Math.max(0, Math.min(1, m.x / width))
+                      root.pickV = Math.max(0, Math.min(1, 1 - m.y / height))
+                      picker.apply(final)
+                    }
+                    // The pane scrolls on a drag: not one that starts here.
+                    preventStealing: true
+                    onPressed: function(m) { pick(m, false) }
+                    onPositionChanged: function(m) { if (pressed) pick(m, false) }
+                    onReleased: function(m) { pick(m, true) }
+                  }
+                }
+
+                Rectangle {
+                  id: hue
+                  anchors.right: parent.right
+                  anchors.rightMargin: Style.space(14)
+                  y: sv.y
+                  width: Style.space(22)
+                  height: sv.height
+                  radius: Style.cornerRadius
+                  gradient: Gradient {
+                    GradientStop { position: 0.000; color: Qt.hsva(0.000, 1, 1, 1) }
+                    GradientStop { position: 0.167; color: Qt.hsva(0.167, 1, 1, 1) }
+                    GradientStop { position: 0.333; color: Qt.hsva(0.333, 1, 1, 1) }
+                    GradientStop { position: 0.500; color: Qt.hsva(0.500, 1, 1, 1) }
+                    GradientStop { position: 0.667; color: Qt.hsva(0.667, 1, 1, 1) }
+                    GradientStop { position: 0.833; color: Qt.hsva(0.833, 1, 1, 1) }
+                    GradientStop { position: 1.000; color: Qt.hsva(0.999, 1, 1, 1) }
+                  }
+                  Rectangle {
+                    width: parent.width + Style.space(4)
+                    x: -Style.space(2)
+                    height: Style.space(4)
+                    y: root.pickH * hue.height - height / 2
+                    color: "white"
+                    border.color: "black"
+                    border.width: 1
+                  }
+                  MouseArea {
+                    anchors.fill: parent
+                    function pick(m, final) {
+                      root.pickH = Math.max(0, Math.min(0.999, m.y / height))
+                      picker.apply(final)
+                    }
+                    // The pane scrolls on a drag: not one that starts here.
+                    preventStealing: true
+                    onPressed: function(m) { pick(m, false) }
+                    onPositionChanged: function(m) { if (pressed) pick(m, false) }
+                    onReleased: function(m) { pick(m, true) }
                   }
                 }
               }

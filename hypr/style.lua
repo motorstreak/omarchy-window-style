@@ -84,6 +84,14 @@ local OPTIONS = {
   -- "theme" for the theme's own border colour (focused, or unfocused).
   border_colour = "string",
   border_colour_unfocused = "string",
+  -- More colours for a gradient border (focused): the first is border_colour,
+  -- then these ("none" or unset: a single colour), at border_angle degrees.
+  border_colour_2 = "string",
+  border_colour_3 = "string",
+  border_angle = "number",
+  -- Their own opacity, 0 to 1 (unset: the first colour's).
+  border_opacity_2 = "number",
+  border_opacity_3 = "number",
   border_opacity = "number", -- 0 (clear) to 1 (solid)
   border_opacity_unfocused = "number",
   rounding = "number", -- corner radius in pixels; 0 for square
@@ -459,6 +467,11 @@ for name, slot in pairs(PALETTE) do
   SLOT_NAME[slot] = name
 end
 local function colour_in(colors, name)
+  -- A colour of your own, "#rrggbb", whatever the theme.
+  local own = type(name) == "string" and name:match("^#(%x%x%x%x%x%x)$")
+  if own then
+    return own:lower()
+  end
   local pattern = '%s*=%s*"#?(%x%x%x%x%x%x)"'
   return colors:match("\n%s*" .. name .. pattern)
     or (PALETTE[name] and colors:match("\n%s*" .. PALETTE[name] .. pattern))
@@ -667,8 +680,41 @@ local function border_colours(kind, given)
     end
     return string.format("rgba(%s%02x)", rgb, alpha)
   end
-  return one(value(kind, "border_colour"), value(kind, "border_opacity"), own_active),
-    one(value(kind, "border_colour_unfocused"), value(kind, "border_opacity_unfocused"), own_inactive)
+  local active = one(value(kind, "border_colour"), value(kind, "border_opacity"), own_active)
+  -- A gradient: the first colour (as above; the theme's when unset), then
+  -- border_colour_2 and _3, at the same opacity.
+  local gradient
+  local second, third = value(kind, "border_colour_2"), value(kind, "border_colour_3")
+  local function extra(name)
+    return name ~= nil and name ~= "none"
+  end
+  -- Either extra colour makes it a gradient (the third alone too).
+  if extra(second) or extra(third) then
+    local first = active or one("theme", value(kind, "border_opacity") or (own_active[2] or 255) / 255, own_active)
+    local alpha = first and first:match("^rgba%(%x%x%x%x%x%x(%x%x)%)$")
+    local list = { first }
+    for n, name in ipairs({ second or "none", third or "none" }) do
+      if extra(name) then
+        -- "theme": the theme's own border colour.
+        local rgb = name == "theme" and own_active[1] or colour_in(colors, name)
+        local own = value(kind, "border_opacity_" .. (n + 1))
+        local a = own and string.format("%02x", math.floor(math.max(0, math.min(1, own)) * 255 + 0.5)) or alpha or "ff"
+        if rgb then
+          list[#list + 1] = "rgba(" .. rgb .. a .. ")"
+        end
+      end
+    end
+    if first and #list > 1 then
+      gradient = { colors = list, angle = math.floor((value(kind, "border_angle") or 45) + 0.5) % 360 }
+    end
+  end
+  return active,
+    one(value(kind, "border_colour_unfocused"), value(kind, "border_opacity_unfocused"), own_inactive),
+    gradient
+end
+-- A gradient as a rule takes it (its colours, then the angle).
+local function gradient_text(g)
+  return g and (table.concat(g.colors, " ") .. " " .. g.angle .. "deg") or nil
 end
 
 local function border_width(kind)
@@ -797,11 +843,11 @@ local function frame(window)
     return
   end
   local kind = popped and "popped" or (window.floating and "floating" or "tiled")
-  local a, i = border_colours(kind)
-  local ta, ti = border_colours("tiled")
-  -- No colour of its own: the theme's, gradient and all ("unset" would leave
-  -- the window an empty border, not the theme's).
-  a = a or ta or gradient_prop(theme_active_gradient) or rgba_of(theme_active)
+  local a, i, g = border_colours(kind)
+  local ta, ti, tg = border_colours("tiled")
+  -- Its kind's gradient or colour, else tiled windows', else the theme's,
+  -- gradient and all ("unset" would leave the window an empty border).
+  a = gradient_prop(g) or a or gradient_prop(tg) or ta or gradient_prop(theme_active_gradient) or rgba_of(theme_active)
   i = i or ti or rgba_of(theme_inactive)
   local selector = "address:" .. window.address
   if a then
@@ -1108,9 +1154,11 @@ local function apply_scratchpad(active, inactive)
     spec.border_size = math.floor(border_width("scratchpad") or omarchy_border_size)
   end
   if differs_scratchpad("theme") or differs_scratchpad("border_colour") or differs_scratchpad("border_colour_unfocused")
+      or differs_scratchpad("border_colour_2") or differs_scratchpad("border_colour_3") or differs_scratchpad("border_angle")
+      or differs_scratchpad("border_opacity_2") or differs_scratchpad("border_opacity_3")
       or differs_scratchpad("border_opacity") or differs_scratchpad("border_opacity_unfocused") then
-    local a, i = border_colours("scratchpad")
-    a = a or active
+    local a, i, g = border_colours("scratchpad")
+    a = gradient_text(g) or a or active
     i = i or inactive
     if a then
       spec.border_color = a .. " " .. (i or a)
@@ -1215,13 +1263,13 @@ local function apply()
   apply_titlebars()
   -- Tiled: Hyprland's own settings, Omarchy's where nothing is set.
   local width = border_width("tiled")
-  local active, inactive = border_colours("tiled")
+  local active, inactive, active_gradient = border_colours("tiled")
   local function theme_rgba(t)
     return t[1] and string.format("rgba(%s%02x)", t[1], t[2] or 255) or nil
   end
   hl.config({ general = {
     border_size = math.floor(width or omarchy_border_size),
-    col = { active_border = active or theme_active_gradient or theme_rgba(theme_active), inactive_border = inactive or theme_rgba(theme_inactive) },
+    col = { active_border = active_gradient or active or theme_active_gradient or theme_rgba(theme_active), inactive_border = inactive or theme_rgba(theme_inactive) },
   } })
   local rounding = math.floor(value("tiled", "rounding") or omarchy_rounding)
   hl.config({ decoration = { rounding = rounding } })
@@ -1253,9 +1301,11 @@ local function apply()
     spec.border_size = math.floor(w or omarchy_border_size)
   end
   if differs("border_colour") or differs("border_colour_unfocused")
+      or differs("border_colour_2") or differs("border_colour_3") or differs("border_angle")
+      or differs("border_opacity_2") or differs("border_opacity_3")
       or differs("border_opacity") or differs("border_opacity_unfocused") then
-    local a, i = border_colours("floating")
-    a = a or active or theme_rgba(theme_active)
+    local a, i, g = border_colours("floating")
+    a = gradient_text(g) or a or active or theme_rgba(theme_active)
     i = i or inactive or theme_rgba(theme_inactive)
     if a then
       spec.border_color = a .. " " .. (i or a)
@@ -1306,9 +1356,11 @@ local function apply()
     pspec.border_size = math.floor(w or omarchy_border_size)
   end
   if differs_popped("border_colour") or differs_popped("border_colour_unfocused")
+      or differs_popped("border_colour_2") or differs_popped("border_colour_3") or differs_popped("border_angle")
+      or differs_popped("border_opacity_2") or differs_popped("border_opacity_3")
       or differs_popped("border_opacity") or differs_popped("border_opacity_unfocused") then
-    local a, i = border_colours("popped")
-    a = a or active or theme_rgba(theme_active)
+    local a, i, g = border_colours("popped")
+    a = gradient_text(g) or a or active or theme_rgba(theme_active)
     i = i or inactive or theme_rgba(theme_inactive)
     if a then
       pspec.border_color = a .. " " .. (i or a)
@@ -1543,7 +1595,8 @@ end
 -- The file is this plugin's: written whole on every change from the panel
 -- (a comment of yours in it isn't kept).
 local config_file = home .. "/.config/omarchy/window-style.lua"
-local ORDER = { "theme", "border", "border_size", "border_colour", "border_opacity", "border_colour_unfocused",
+local ORDER = { "theme", "border", "border_size", "border_colour", "border_opacity",
+  "border_colour_2", "border_opacity_2", "border_colour_3", "border_opacity_3", "border_angle", "border_colour_unfocused",
   "border_opacity_unfocused", "rounding", "shadow", "opacity", "opacity_unfocused", "background_opacity", "height", "gaps", "gaps_out" }
 local function lua_value(v)
   if type(v) == "string" then
@@ -2159,7 +2212,7 @@ local function open(tab, index)
       .. '"themes":[%s],"current_theme":%s,"theme_look":%s,"other_theme_looks":%s,"sidebar":%s,"agent":%s,'
       .. '"omarchy":{"border_size":%d,"rounding":%d,"gaps":%d,"gaps_out":%d,"height":%s},"shadow":{"look":%s,"size":%s,"opacity":%s,"unfocused":%s,'
       .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s,'
-      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s}}',
+      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s}}',
     json_string(m and m.name or ""), tostring(dirty), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
     table.concat(present, ","), table.concat(palettes, ","), table.concat(unfocused, ","),
     table.concat(themes, ","), json_string(current_name), tostring(theme_looks[current_theme] ~= nil), tostring(other_looks),
@@ -2173,7 +2226,9 @@ local function open(tab, index)
     json(config.shadow_unfocused), json(config.open_as), json(config.terminal_trail), json(config.terminal_bloom),
     json(config.terminal_bloom_strength), json(config.terminal_bloom_size),
     json(config.titlebar_buttons), json(config.titlebar_button_size), json(config.titlebar_height),
-    json(config.titlebar_icons), json(config.titlebar_fade), json(config.titlebar_side), json(config.titlebar_padding), tostring(titlebar_has("icon_fade_ms")), json(config.border_animation), json(config.border_animation_repeat))
+    json(config.titlebar_icons), json(config.titlebar_fade), json(config.titlebar_side), json(config.titlebar_padding), tostring(titlebar_has("icon_fade_ms")), json(config.border_animation), json(config.border_animation_repeat),
+    -- The border windows get when no colour is set: the current theme's.
+    json(theme_active[1] and ("#" .. theme_active[1]) or ""))
   hl.exec_cmd("omarchy-shell -q window-style-panel open " .. quote(payload))
 end
 

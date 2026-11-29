@@ -64,6 +64,12 @@ Sidebars tab).
   over them. Omarchy adds the buttons while the config loads, so these go in
   `~/.config/hypr/window-style-titlebar.lua`, which a line the plugin adds to
   `hyprland.lua` loads first.
+- **Gradient borders of your own** (Border): First, Second and Third colour,
+  each with its own opacity, and the gradient's angle (either extra colour
+  makes it a gradient). Sidebars and docked windows keep the first colour.
+- **Your own colours**: on any colour row, the swatch (or `#`) opens a picker
+  under it (saturation/brightness square, hue strip), or type six hex digits
+  and `Enter`. Saved as "#rrggbb", whatever the theme.
 - **Animate gradient** (Border): a theme whose border is a gradient (Labra's)
   shows all of it, not only its first colour, and it can turn around the
   focused window: off, slow, medium or fast, on a loop or once per focus.
@@ -147,6 +153,7 @@ return {
   terminal_bloom = true,               -- Ghostty: bloom
   terminal_bloom_strength = 0.35,      -- 0 to 1
   terminal_bloom_size = 6,             -- pixels
+  all = { border_colour = "accent", border_colour_2 = "#33ccff", border_opacity_2 = 0.6, border_angle = 90 },
   border_animation = "medium",         -- "off", "slow", "medium", "fast": a gradient border turning
   border_animation_repeat = "loop",    -- or "once": one turn per focus
   titlebar_buttons = "traffic-lights", -- "omarchy", "outline", "thin", "bold", "circled", "circled-filled",
