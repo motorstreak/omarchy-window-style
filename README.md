@@ -61,7 +61,9 @@ Sidebars tab).
   or the Mac's traffic lights, also in the theme's accent), buttons side
   (right, or left in the Mac's order), button size, titlebar height, edge
   padding, and whether the buttons show always or only while the pointer is
-  over them. Omarchy adds the buttons while the config loads, so these go in
+  over them, and the titlebar's colour (Omarchy's, made readable; the
+  theme's background, so it blends with the terminal; any theme colour or
+  your own). Omarchy adds the buttons while the config loads, so these go in
   `~/.config/hypr/window-style-titlebar.lua`, which a line the plugin adds to
   `hyprland.lua` loads first.
 - **Gradient borders of your own** (Border): First, Second and Third colour,
@@ -163,6 +165,7 @@ return {
   titlebar_height = 36,                -- Omarchy's is 30
   titlebar_padding = 18,               -- Omarchy's is 10
   titlebar_icons = "hover-buttons",    -- or "always"
+  titlebar_colour = "background",      -- "" (Omarchy's), "background", a theme colour, or "#rrggbb"
   themes = {                           -- looks of themes changed in the panel, by folder name
     ["tokyo-night"] = {
       all = { rounding = 12, opacity_unfocused = 0.7 },

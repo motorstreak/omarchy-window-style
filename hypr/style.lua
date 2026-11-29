@@ -116,9 +116,9 @@ local KINDS = { "all", "tiled", "floating", "popped", "scratchpad", "sidebars", 
 local GLOBALS = { "shadow_look", "shadow_size", "shadow_opacity", "shadow_unfocused", "open_as",
   "mode_keys", "key_mode", "key_pop", "key_dock", "key_drawer",
   "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size",
-  "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding",
+  "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour",
   "border_animation", "border_animation_repeat" }
-local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding" }
+local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour" }
 local TERMINAL = { "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
 local is_global = {}
 for _, k in ipairs(GLOBALS) do
@@ -193,14 +193,17 @@ local defaults = {
   titlebar_side = "right",
   -- The space between the bar's ends and its title and buttons (Omarchy's 10).
   titlebar_padding = 10,
+  -- The titlebar's colour: "" (Omarchy's, made readable), "background" (the
+  -- theme's, as the terminal), another theme colour's name, or "#rrggbb".
+  titlebar_colour = "",
   -- A gradient border (a theme's, like Labra's) turning around each window:
-  -- "off", or once every "slow" 12 s, "medium" 6 s, "fast" 2.5 s (Hyprland's
+  -- "off", or once every "slow" 10 s, "medium" 6 s, "fast" 2.5 s (Hyprland's
   -- borderangle animation, looped).
   border_animation = "off",
   -- "loop": it keeps turning; "once": one turn each time a window is focused.
   border_animation_repeat = "loop",
 }
-local BORDER_ANIMATION = { off = 0, slow = 120, medium = 60, fast = 25 }
+local BORDER_ANIMATION = { off = 0, slow = 100, medium = 60, fast = 25 } -- Hyprland: at most 100
 local TITLEBAR_STYLES = {
   outline = { 0xf0374, 0xf0131, 0xf0156 }, -- minimize, maximize, close
   thin = { 0xeaba, 0xeab9, 0xeab8 },
@@ -1216,6 +1219,13 @@ end
 local function titlebar_colour()
   local bg = colour_in(theme_colors, "background")
   local fg = colour_in(theme_colors, "foreground")
+  -- Your choice (the theme's background, another of its colours, your own).
+  if config.titlebar_colour ~= "" then
+    local own = config.titlebar_colour == "theme" and theme_active[1] or colour_in(theme_colors, config.titlebar_colour)
+    if own then
+      return own
+    end
+  end
   if bg == nil or fg == nil then
     return nil
   end
@@ -2020,6 +2030,7 @@ local function set(kind, option, v)
       return
     elseif kind:sub(1, 9) == "titlebar_" then
       guard("styling the titlebars", apply_titlebar)()
+      guard("colouring the titlebars", apply_titlebars)()
       guard("styling the titlebars", sync_titlebar_hook)()
       -- Open windows' bars take a new height or padding only on a config
       -- load: one, once the arrows rest.
@@ -2165,6 +2176,7 @@ local function open(tab, index)
     add("theme", "theme's border", a[1])
     add("accent", "accent", colour_in(colors, "accent"))
     add("foreground", "text colour", colour_in(colors, "foreground"))
+    add("background", "background", colour_in(colors, "background"))
     for n = 1, 6 do
       add("color" .. n, "palette " .. n, colour_in(colors, "color" .. n))
     end
@@ -2212,7 +2224,7 @@ local function open(tab, index)
       .. '"themes":[%s],"current_theme":%s,"theme_look":%s,"other_theme_looks":%s,"sidebar":%s,"agent":%s,'
       .. '"omarchy":{"border_size":%d,"rounding":%d,"gaps":%d,"gaps_out":%d,"height":%s},"shadow":{"look":%s,"size":%s,"opacity":%s,"unfocused":%s,'
       .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s,'
-      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s}}',
+      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s}}',
     json_string(m and m.name or ""), tostring(dirty), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
     table.concat(present, ","), table.concat(palettes, ","), table.concat(unfocused, ","),
     table.concat(themes, ","), json_string(current_name), tostring(theme_looks[current_theme] ~= nil), tostring(other_looks),
@@ -2228,7 +2240,7 @@ local function open(tab, index)
     json(config.titlebar_buttons), json(config.titlebar_button_size), json(config.titlebar_height),
     json(config.titlebar_icons), json(config.titlebar_fade), json(config.titlebar_side), json(config.titlebar_padding), tostring(titlebar_has("icon_fade_ms")), json(config.border_animation), json(config.border_animation_repeat),
     -- The border windows get when no colour is set: the current theme's.
-    json(theme_active[1] and ("#" .. theme_active[1]) or ""))
+    json(theme_active[1] and ("#" .. theme_active[1]) or ""), json(config.titlebar_colour))
   hl.exec_cmd("omarchy-shell -q window-style-panel open " .. quote(payload))
 end
 
