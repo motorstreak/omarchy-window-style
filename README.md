@@ -57,9 +57,10 @@ Sidebars tab).
   are deleted. How new windows open, the mode keys, the titlebars and the
   border animation are the same for every theme.
 - **Titlebar** (All windows): the titlebars Omarchy gives windows on a
-  floating workspace. Button style (Omarchy's characters, Nerd Font icon sets,
-  or the Mac's traffic lights, also in the theme's accent), buttons side
-  (right, or left in the Mac's order), button size, titlebar height, edge
+  floating workspace. Button style (Omarchy's own, Nerd Font icon sets, or
+  the Mac's traffic lights, also in the theme's accent; every style covers
+  all four buttons: minimize, maximize, tile and close), buttons side
+  (right, or left in the Mac's order, tile last), button size, titlebar height, edge
   padding, and whether the buttons show always or only while the pointer is
   over them, and the titlebar's colour (Omarchy's, made readable; the
   theme's background, so it blends with the terminal; any theme colour or

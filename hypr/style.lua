@@ -208,20 +208,22 @@ local defaults = {
 }
 local BORDER_ANIMATION = { off = 0, slow = 100, medium = 60, fast = 25 } -- Hyprland: at most 100
 local TITLEBAR_STYLES = {
-  outline = { 0xf0374, 0xf0131, 0xf0156 }, -- minimize, maximize, close
-  thin = { 0xeaba, 0xeab9, 0xeab8 },
-  bold = { 0xf068, 0xf2d0, 0xf00d },
-  circled = { 0xf0377, 0xf0419, 0xf015a },
-  ["circled-filled"] = { 0xf0376, 0xf0417, 0xf0159 },
-  boxed = { 0xf06f2, 0xf0704, 0xf0158 },
-  ["boxed-filled"] = { 0xf0375, 0xf0416, 0xf0157 },
+  -- minimize, maximize, close, tile (Omarchy's fourth button, ◫, since 4.6)
+  outline = { 0xf0374, 0xf0131, 0xf0156, 0xf10ab },
+  thin = { 0xeaba, 0xeab9, 0xeab8, 0xeb56 },
+  bold = { 0xf068, 0xf2d0, 0xf00d, 0xf0db },
+  circled = { 0xf0377, 0xf0419, 0xf015a, 0xf1396 },
+  ["circled-filled"] = { 0xf0376, 0xf0417, 0xf0159, 0xf1396 },
+  boxed = { 0xf06f2, 0xf0704, 0xf0158, 0xf10ab },
+  ["boxed-filled"] = { 0xf0375, 0xf0416, 0xf0157, 0xf10aa },
 }
 -- The Mac's traffic lights: round buttons in these colours (minimize,
--- maximize, close; "accent": close in the theme's accent), their symbol shown
--- while the pointer is over them, grey on unfocused windows.
+-- maximize, close, tile; "accent": close in the theme's accent), their symbol
+-- shown while the pointer is over them, grey on unfocused windows. The Mac has
+-- no fourth light: tile gets a blue one.
 local TITLEBAR_LIGHTS = {
-  ["traffic-lights"] = { "f5bf4f", "61c554", "ed6a5e" },
-  ["traffic-lights-accent"] = { "8a8a84", "8a8a84", "accent" },
+  ["traffic-lights"] = { "f5bf4f", "61c554", "ed6a5e", "5aa2f0" },
+  ["traffic-lights-accent"] = { "8a8a84", "8a8a84", "accent", "8a8a84" },
 }
 local TITLEBAR_ICONS = { always = true, ["hover-buttons"] = true, ["hover-bar"] = true }
 local OPEN_AS = { tiled = true, floating = true, popped = true, docked = true, workspace = true }
@@ -1996,7 +1998,7 @@ local function apply_titlebar()
   hl.config({ plugin = { hyprbars = titlebar_options() } })
 end
 
--- Omarchy adds its buttons (×, □, −) with hl.plugin.hyprbars.add_button while
+-- Omarchy adds its buttons (×, ◫, □, −) with hl.plugin.hyprbars.add_button while
 -- the config loads, and can't change them afterwards; this file is loaded by
 -- the shell after that. So their style and size go in a small file written
 -- here, ~/.config/hypr/window-style-titlebar.lua, which a line in hyprland.lua
@@ -2010,7 +2012,7 @@ local function titlebar_hook_text()
   local style = TITLEBAR_STYLES[config.titlebar_buttons]
   local icons = "nil"
   if style then
-    icons = string.format('{ ["−"] = %q, ["□"] = %q, ["×"] = %q }', utf8.char(style[1]), utf8.char(style[2]), utf8.char(style[3]))
+    icons = string.format('{ ["−"] = %q, ["□"] = %q, ["×"] = %q, ["◫"] = %q }', utf8.char(style[1]), utf8.char(style[2]), utf8.char(style[3]), utf8.char(style[4]))
   end
   local o = titlebar_options()
   local lights = TITLEBAR_LIGHTS[config.titlebar_buttons]
@@ -2023,10 +2025,10 @@ local function titlebar_hook_text()
       end
       c[n] = string.format("%q", "rgba(" .. rgb .. "ff)")
     end
-    colours = string.format('{ ["−"] = %s, ["□"] = %s, ["×"] = %s }', c[1], c[2], c[3])
-    -- The symbols in them: minus, plus, cross (Font Awesome's, bolder and
-    -- larger than the text characters at the plugin's 62% of the button).
-    icons = string.format('{ ["−"] = %q, ["□"] = %q, ["×"] = %q }', utf8.char(0xf068), utf8.char(0xf067), utf8.char(0xf00d))
+    colours = string.format('{ ["−"] = %s, ["□"] = %s, ["×"] = %s, ["◫"] = %s }', c[1], c[2], c[3], c[4])
+    -- The symbols in them: minus, plus, cross, columns (Font Awesome's, bolder
+    -- and larger than the text characters at the plugin's 62% of the button).
+    icons = string.format('{ ["−"] = %q, ["□"] = %q, ["×"] = %q, ["◫"] = %q }', utf8.char(0xf068), utf8.char(0xf067), utf8.char(0xf00d), utf8.char(0xf0db))
   end
   return table.concat({
     "-- Written by the Window Style plugin (SUPER + CTRL + ALT + S, All windows, Titlebar).",
@@ -2057,10 +2059,13 @@ local function titlebar_hook_text()
     "  local bars = hl.plugin and hl.plugin.hyprbars",
     "  if not bars or not bars.add_button or WINDOW_STYLE_TITLEBAR_HOOKED == bars.add_button then return end",
     "  local add_button = bars.add_button",
-    "  local held",
+    "  local held = {}",
+    "  -- Omarchy's buttons by their text icon, or by the shape a newer titlebar draws.",
+    "  local shapes = { close = \"×\", tile = \"◫\", maximize = \"□\", minimize = \"−\" }",
+    "  local ours = { [\"×\"] = true, [\"◫\"] = true, [\"□\"] = true, [\"−\"] = true }",
     "  bars.add_button = function(spec)",
-    "    if type(spec) == \"table\" and (spec.icon == \"−\" or spec.icon == \"□\" or spec.icon == \"×\") then",
-    "      local was = spec.icon",
+    "    local was = type(spec) == \"table\" and (ours[spec.icon] and spec.icon or shapes[spec.shape])",
+    "    if was then",
     "      -- Omarchy adds close first, right after setting the bar's options.",
     "      if was == \"×\" then",
     "        pcall(hl.config, { plugin = { hyprbars = supported() } })",
@@ -2068,17 +2073,22 @@ local function titlebar_hook_text()
     "        -- the Window Style plugin's back, once it's loaded.",
     "        if WINDOW_STYLE_RECOLOUR then pcall(WINDOW_STYLE_RECOLOUR) end",
     "      end",
-    "      if icons then spec.icon = icons[was] end",
+    "      -- A shape is drawn instead of the icon: a style's icon needs it gone.",
+    "      if icons and icons[was] then spec.icon = icons[was]; spec.shape = nil end",
     "      if colours then",
     "        spec.bg_color = colours[was]",
     "        spec.fg_color = \"rgba(000000aa)\"",
     "      end",
     "      spec.size = size",
-    "      -- On the left, the Mac's order: close, minimize, maximize (Omarchy adds",
-    "      -- close, maximize, minimize, the first one at the edge).",
-    "      if left and was == \"□\" then held = spec; return end",
+    "      -- On the left, the Mac's order: close, minimize, maximize, then tile",
+    "      -- (Omarchy adds close, tile, maximize, minimize, the first one at the edge).",
+    "      if left and (was == \"□\" or was == \"◫\") then held[was] = spec; return end",
     "      local r = add_button(spec)",
-    "      if left and was == \"−\" and held then add_button(held); held = nil end",
+    "      if left and was == \"−\" then",
+    "        for _, k in ipairs({ \"□\", \"◫\" }) do",
+    "          if held[k] then add_button(held[k]); held[k] = nil end",
+    "        end",
+    "      end",
     "      return r",
     "    end",
     "    return add_button(spec)",
