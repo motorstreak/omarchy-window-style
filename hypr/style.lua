@@ -116,10 +116,12 @@ local KINDS = { "all", "tiled", "floating", "popped", "scratchpad", "sidebars", 
 local GLOBALS = { "shadow_look", "shadow_size", "shadow_opacity", "shadow_unfocused", "open_as",
   "mode_keys", "key_mode", "key_pop", "key_dock", "key_drawer",
   "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size",
+  "mission_blur", "mission_frost", "mission_dim",
   "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser",
   "border_animation", "border_animation_repeat" }
 local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser" }
 local TERMINAL = { "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
+local MISSION = { "mission_blur", "mission_frost", "mission_dim" }
 local is_global = {}
 for _, k in ipairs(GLOBALS) do
   is_global[k] = true
@@ -176,6 +178,12 @@ local defaults = {
   terminal_bloom = false,
   terminal_bloom_strength = 0.35,
   terminal_bloom_size = 6,
+  -- The Mac Mission Control plugin's backdrop, each 0 to 100: how blurred the
+  -- wallpaper behind its windows is, the pale frost over it, and the dark
+  -- over that. The same for every theme.
+  mission_blur = 42,
+  mission_frost = 12,
+  mission_dim = 15,
   -- The titlebars Omarchy gives windows on a floating workspace: the style of
   -- their minimize, maximize and close buttons ("omarchy": its own thin
   -- characters; the rest Nerd Font icons, see TITLEBAR_STYLES), their size,
@@ -1847,6 +1855,20 @@ local function mark()
   stash()
 end
 
+-- Mission Control --------------------------------------------------------------------
+
+-- The Mac Mission Control plugin reads mac_mission_control_config each time it
+-- opens: the backdrop's values go into that table (made if the config has
+-- none), next to whatever else the config put there (its keys, say).
+local function apply_mission()
+  if type(mac_mission_control_config) ~= "table" then
+    mac_mission_control_config = {}
+  end
+  mac_mission_control_config.blur = config.mission_blur
+  mac_mission_control_config.frost = config.mission_frost
+  mac_mission_control_config.dim = config.mission_dim
+end
+
 -- Terminal effects ------------------------------------------------------------------
 
 -- Ghostty's custom shaders: the cursor trail and the bloom. Ghostty can't hand
@@ -2190,6 +2212,8 @@ local function set(kind, option, v)
       end
     elseif kind:sub(1, 9) == "terminal_" then
       guard("the terminal effects", apply_terminal)()
+    elseif kind:sub(1, 8) == "mission_" then
+      guard("the Mission Control backdrop", apply_mission)()
     else
       apply_shadow()
     end
@@ -2205,6 +2229,14 @@ end
 -- A kind (or everything, for "everything"; "terminal" for the terminal
 -- effects) back to as if nothing were set.
 local function reset(kind)
+  if kind == "mission" then
+    for _, k in ipairs(MISSION) do
+      config[k] = defaults[k]
+    end
+    guard("the Mission Control backdrop", apply_mission)()
+    mark()
+    return
+  end
   if kind == "terminal" then
     for _, k in ipairs(TERMINAL) do
       config[k] = defaults[k]
@@ -2225,6 +2257,10 @@ local function reset(kind)
     for _, k in ipairs(TITLEBAR) do
       config[k] = defaults[k]
     end
+    for _, k in ipairs(MISSION) do
+      config[k] = defaults[k]
+    end
+    guard("the Mission Control backdrop", apply_mission)()
     config.border_animation = defaults.border_animation
     config.border_animation_repeat = defaults.border_animation_repeat
     guard("animating the border", apply_border_animation)()
@@ -2359,6 +2395,7 @@ local function open(tab, index)
   local present = {
     '"sidebars":' .. tostring(type(sidebar) == "table"),
     '"pinned":' .. tostring(type(dock) == "table"),
+    '"mission":' .. tostring(type(mac_mission_control) == "table"),
   }
   local other_looks = false
   for name in pairs(theme_looks) do
@@ -2370,7 +2407,7 @@ local function open(tab, index)
       .. '"themes":[%s],"current_theme":%s,"theme_look":%s,"other_theme_looks":%s,"sidebar":%s,"agent":%s,'
       .. '"omarchy":{"border_size":%d,"rounding":%d,"gaps":%d,"gaps_out":%d,"height":%s},"shadow":{"look":%s,"size":%s,"opacity":%s,"unfocused":%s,'
       .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s,'
-      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s}}',
+      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s,"mission_blur":%s,"mission_frost":%s,"mission_dim":%s}}',
     json_string(m and m.name or ""), tostring(dirty), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
     table.concat(present, ","), table.concat(palettes, ","), table.concat(unfocused, ","),
     table.concat(themes, ","), json_string(current_name), tostring(theme_looks[current_theme] ~= nil), tostring(other_looks),
@@ -2386,7 +2423,8 @@ local function open(tab, index)
     json(config.titlebar_buttons), json(config.titlebar_button_size), json(config.titlebar_height),
     json(config.titlebar_icons), json(config.titlebar_fade), json(config.titlebar_side), json(config.titlebar_padding), tostring(titlebar_has("icon_fade_ms")), json(config.border_animation), json(config.border_animation_repeat),
     -- The border windows get when no colour is set: the current theme's.
-    json(theme_active[1] and ("#" .. theme_active[1]) or ""), json(config.titlebar_colour), json(config.titlebar_browser))
+    json(theme_active[1] and ("#" .. theme_active[1]) or ""), json(config.titlebar_colour), json(config.titlebar_browser),
+    json(config.mission_blur), json(config.mission_frost), json(config.mission_dim))
   hl.exec_cmd("omarchy-shell -q window-style-panel open " .. quote(payload))
 end
 
@@ -2607,6 +2645,7 @@ hl.timer(guard("binding the mode keys", bind_mode_keys), { timeout = 100, type =
 -- looks once the others have loaded too.
 guard("applying the window style", apply)()
 guard("the terminal effects", apply_terminal)()
+guard("the Mission Control backdrop", apply_mission)()
 guard("animating the border", apply_border_animation)()
 -- The titlebars: this theme's settings may differ from what the config just
 -- loaded with (a theme change); then the file is rewritten and the config

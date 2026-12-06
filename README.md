@@ -158,6 +158,9 @@ return {
   terminal_bloom = true,               -- Ghostty: bloom
   terminal_bloom_strength = 0.35,      -- 0 to 1
   terminal_bloom_size = 6,             -- pixels
+  mission_blur = 42,                   -- Mac Mission Control plugin's backdrop, 0 to 100: blur,
+  mission_frost = 12,                  --   the pale frost over it,
+  mission_dim = 15,                    --   and the dark over that (same for every theme)
   all = { border_colour = "accent", border_colour_2 = "#33ccff", border_opacity_2 = 0.6, border_angle = 90 },
   border_animation = "medium",         -- "off", "slow", "medium", "fast": a gradient border turning
   border_animation_repeat = "loop",    -- or "once": one turn per focus

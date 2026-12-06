@@ -87,11 +87,11 @@ Scope {
   property bool confirming: false
 
   // Nerd Font icons (the shell font carries them) for the kinds and the groups.
-  readonly property var kindIcons: ({ all: String.fromCodePoint(0xf056e), tiled: String.fromCodePoint(0xf056d), floating: String.fromCodePoint(0xf05b2), popped: String.fromCodePoint(0xf03cc), scratchpad: String.fromCodePoint(0xf0219), sidebars: "\uebf3", pinned: String.fromCodePoint(0xf0403), terminal: "\uf489", menus: String.fromCodePoint(0xf035c), bar: "\ueb7f" })
+  readonly property var kindIcons: ({ all: String.fromCodePoint(0xf056e), tiled: String.fromCodePoint(0xf056d), floating: String.fromCodePoint(0xf05b2), popped: String.fromCodePoint(0xf03cc), scratchpad: String.fromCodePoint(0xf0219), sidebars: "\uebf3", pinned: String.fromCodePoint(0xf0403), terminal: "\uf489", mission: String.fromCodePoint(0xf0570), menus: String.fromCodePoint(0xf035c), bar: "\ueb7f" })
   readonly property var sectionIcons: ({ "Bar": "\ueb7f", "Theme": String.fromCodePoint(0xf03d8), "Border": String.fromCodePoint(0xf05af),
     "Look": String.fromCodePoint(0xf05cc), "Shadow": String.fromCodePoint(0xf0637), "Gaps": String.fromCodePoint(0xf084e), "Titlebar": String.fromCodePoint(0xf2d0),
     "Size": String.fromCodePoint(0xf0293), "Sidebar": "\uebf3", "Ghostty effects": String.fromCodePoint(0xf02a0),
-    "New windows": String.fromCodePoint(0xf0704), "Themes": String.fromCodePoint(0xf08b5) })
+    "New windows": String.fromCodePoint(0xf0704), "Themes": String.fromCodePoint(0xf08b5), "Backdrop": String.fromCodePoint(0xf0570) })
   readonly property var tabs: {
     var list = [{ kind: "all", label: "All windows" }, { kind: "tiled", label: "Tiled" }, { kind: "floating", label: "Floating" },
       { kind: "popped", label: "Popped out" }, { kind: "scratchpad", label: "Scratchpad" }]
@@ -99,6 +99,8 @@ Scope {
     // The Dock plugin's windows (the kind is "pinned"; Omarchy's pop-outs are pinned too).
     if (present.pinned) list.push({ kind: "pinned", label: "Docked" })
     list.push({ kind: "terminal", label: "Terminal" })
+    // The Mac Mission Control plugin's backdrop, when it's installed.
+    if (present.mission) list.push({ kind: "mission", label: "Mission Control" })
     list.push({ kind: "menus", label: "Menus" })
     list.push({ kind: "bar", label: "Bar" })
     return list
@@ -214,6 +216,17 @@ Scope {
     for (var k in terminalDefaults) if (shadow[k] !== undefined && shadow[k] !== terminalDefaults[k]) return true
     return false
   }
+  // Mission Control: the backdrop behind its windows (Mac Mission Control plugin), 0 to 100.
+  readonly property var missionRows: [
+    { key: "mission_blur", label: "Blur", hint: "How blurred the wallpaper behind the windows is; 100 leaves no shapes", type: "number", min: 0, max: 100, step: 2, unit: "", global: true },
+    { key: "mission_frost", label: "Frost", hint: "The pale, milky layer over the blur", type: "number", min: 0, max: 100, step: 2, unit: "", global: true },
+    { key: "mission_dim", label: "Dim", hint: "The dark layer over that, so the windows stand out", type: "number", min: 0, max: 100, step: 2, unit: "", global: true }
+  ]
+  readonly property var missionDefaults: ({ mission_blur: 42, mission_frost: 12, mission_dim: 15 })
+  function missionSet() {
+    for (var k in missionDefaults) if (shadow[k] !== undefined && shadow[k] !== missionDefaults[k]) return true
+    return false
+  }
   // On All windows: how the Agent Sidebar plugin's windows open, saved through it.
   readonly property var agentRows: [
     { key: "open_as", label: "Agent opens as", hint: "Super + A and new sessions (Agent Sidebar plugin)", type: "enum",
@@ -224,7 +237,7 @@ Scope {
     { key: "_shared", label: "Set all other themes to this style", hint: "Every theme uses " + themeLabel(currentTheme) + "'s look; their own custom looks are deleted", type: "action" }
   ] : []
   // Rows are grouped under headings, in this order (stable within a group).
-  readonly property var sectionOrder: ["Bar", "Theme", "Border", "Look", "Shadow", "Gaps", "Titlebar", "Size", "Sidebar", "Ghostty effects", "New windows", "Themes"]
+  readonly property var sectionOrder: ["Bar", "Theme", "Border", "Look", "Shadow", "Gaps", "Titlebar", "Size", "Sidebar", "Ghostty effects", "Backdrop", "New windows", "Themes"]
   function sectionOf(row) {
     var k = row.key
     if (row.islands) return "Bar"
@@ -232,6 +245,7 @@ Scope {
     if (row.sidebar) return "Sidebar"
     if (k === "open_as") return "New windows"
     if (k.indexOf("terminal_") === 0) return "Ghostty effects"
+    if (k.indexOf("mission_") === 0) return "Backdrop"
     if (k.indexOf("titlebar_") === 0) return "Titlebar"
     if (k === "theme") return "Theme"
     if (k.indexOf("border") === 0) return "Border"
@@ -243,6 +257,7 @@ Scope {
   // A kind with values of its own (a dot beside its name in the list).
   function hasOwn(kind) {
     if (kind === "terminal") return terminalSet()
+    if (kind === "mission") return missionSet()
     var k = kinds[kind] || {}
     for (var o in k) if (k[o] !== null && k[o] !== undefined) return true
     return false
@@ -254,6 +269,7 @@ Scope {
   }
   readonly property var rawRows: tab === "all" ? options.concat(borderAnimationRows).concat(gapRows).concat(shadowRows).concat(titlebarRows).concat(openRows).concat(agentOptions !== null ? agentRows : []) : tab === "menus" ? menuRows : tab === "bar" ? barRows
     : tab === "terminal" ? terminalRows
+    : tab === "mission" ? missionRows
     : tab === "scratchpad" ? scratchpadRows
     : tab === "tiled" ? options.concat(gapRows)
     : tab === "sidebars" && sidebarOptions !== null ? options.concat(sidebarRows) : options
@@ -267,9 +283,11 @@ Scope {
       return false
     }
     if (tab === "terminal") return terminalSet()
+    if (tab === "mission") return missionSet()
     if (tab !== "all") return set(tab)
     for (var kind in kinds) if (set(kind)) return true
     if (terminalSet()) return true
+    if (missionSet()) return true
     for (var t in titlebarDefaults) if (shadow[t] !== undefined && shadow[t] !== titlebarDefaults[t]) return true
     // How windows open isn't part of the look: the reset leaves it.
     return shadow.look !== undefined && (shadow.look !== "glow" || shadow.size !== 6 || shadow.opacity !== 0.2 || shadow.unfocused === false)
@@ -330,7 +348,7 @@ Scope {
     if (row.global) {
       var g = { shadow_look: shadow.look, shadow_size: shadow.size, shadow_opacity: shadow.opacity, shadow_unfocused: shadow.unfocused,
                 open_as: shadow.open_as }[row.key]
-      if (row.key.indexOf("terminal_") === 0 || row.key.indexOf("titlebar_") === 0 || row.key.indexOf("border_animation") === 0) g = shadow[row.key]
+      if (row.key.indexOf("terminal_") === 0 || row.key.indexOf("titlebar_") === 0 || row.key.indexOf("border_animation") === 0 || row.key.indexOf("mission_") === 0) g = shadow[row.key]
       return { value: g, from: "own" }
     }
     // A row another kind's value shows (a menus' rounding: tiled windows').
@@ -417,7 +435,7 @@ Scope {
     else if (row.type === "theme") text = v === "current" ? "Omarchy's (" + themeLabel(currentTheme) + ")" : themeLabel(v)
     else if (typeof v !== "number" && row.unset) text = row.unset
     else if (typeof v !== "number") text = row.key.indexOf("opacity") === 0 || row.key === "background_opacity" ? "Omarchy's" : "theme's"
-    else text = row.unit === "%" ? Math.round(v * 100) + "%" : row.unit === "°" ? Math.round(v) + "°" : Math.round(v) + " " + (row.unit || "px")
+    else text = row.unit === "" ? String(Math.round(v)) : row.unit === "%" ? Math.round(v * 100) + "%" : row.unit === "°" ? Math.round(v) + "°" : Math.round(v) + " " + (row.unit || "px")
     if (row.follows && l.from === row.follows) text += "  · " + row.follows
     else if (l.from === "floating") text += "  · floating"
     else if (l.from === "tiled") text += "  · tiled"
@@ -463,7 +481,7 @@ Scope {
   function store(key, v, global) {
     if (global) {
       var s = Object.assign({}, shadow)
-      s[key.indexOf("terminal_") === 0 || key.indexOf("titlebar_") === 0 || key.indexOf("border_animation") === 0 ? key : { shadow_look: "look", shadow_size: "size", shadow_opacity: "opacity", shadow_unfocused: "unfocused",
+      s[key.indexOf("terminal_") === 0 || key.indexOf("titlebar_") === 0 || key.indexOf("border_animation") === 0 || key.indexOf("mission_") === 0 ? key : { shadow_look: "look", shadow_size: "size", shadow_opacity: "opacity", shadow_unfocused: "unfocused",
           open_as: "open_as" }[key]] = v
       shadow = s
     } else {
@@ -570,9 +588,11 @@ Scope {
     var k = Object.assign({}, kinds)
     if (tab === "all") {
       for (var name in k) k[name] = {}
-      shadow = Object.assign({ look: "glow", size: 6, opacity: 0.2, unfocused: true, open_as: shadow.open_as, titlebar_fades: shadow.titlebar_fades }, terminalDefaults, titlebarDefaults)
+      shadow = Object.assign({ look: "glow", size: 6, opacity: 0.2, unfocused: true, open_as: shadow.open_as, titlebar_fades: shadow.titlebar_fades }, terminalDefaults, titlebarDefaults, missionDefaults)
     } else if (tab === "terminal") {
       shadow = Object.assign({}, shadow, terminalDefaults)
+    } else if (tab === "mission") {
+      shadow = Object.assign({}, shadow, missionDefaults)
     } else {
       k[tab] = {}
     }
@@ -840,7 +860,7 @@ Scope {
         anchors.bottom: parent.bottom
         anchors.margins: Style.spacing.panelPadding
         textFormat: Text.PlainText
-        text: root.tab === "terminal" ? "Tab next · ↑↓ choose · ←→ change · Enter on the last row · Ctrl+S save · Esc close"
+        text: root.tab === "terminal" || root.tab === "mission" ? "Tab next · ↑↓ choose · ←→ change · Enter on the last row · Ctrl+S save · Esc close"
             : root.typing ? "Pick a colour, or type six hex digits · Enter sets it · Esc closes"
             : "Tab next · ↑↓ choose · ←→ change" + (root.index < root.rows.length && root.rows[root.index].type === "colour" ? " · # own colour" : "") + " · ⌫ back to " + (root.tab === "all" ? "Omarchy's" : root.parentLook) + " · Ctrl+S save · Esc close"
         color: Commons.Color.menu.text
@@ -1248,6 +1268,7 @@ Scope {
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.PlainText
                 text: root.tab === "terminal" ? (!root.resettable ? "Nothing to reset: no effects" : root.confirming ? "Press again to turn every effect off" : "Turn every effect off")
+                  : root.tab === "mission" ? (!root.resettable ? "Nothing to reset: the plugin's backdrop" : root.confirming ? "Press again to put the backdrop back" : "Back to the plugin's backdrop")
                   : !root.resettable ? (root.tab === "all" ? "Nothing to reset: Omarchy's look" : "Nothing to reset: " + root.parentLook + " look")
                     : root.confirming ? "Press again to reset " + (root.tab === "all" ? "every tab" : "this tab")
                                       : (root.tab === "all" ? "Reset everything to Omarchy's look" : "Reset this tab to " + root.parentLook)
