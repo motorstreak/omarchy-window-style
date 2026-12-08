@@ -1123,6 +1123,53 @@ local function fit_soon(address)
   end), { timeout = 300, type = "oneshot" })
 end
 
+-- A workspace turned floating (Super + L): Omarchy frees each window where it
+-- was tiled but draws it 10 px in on every side (IN_PLACE_INSET in
+-- default/hypr/workspace-modes.lua), so floating windows sit 20 px further
+-- apart than tiled ones. Their tiled spots are noted first; each window Omarchy
+-- floated in place (not the lone ones it centres) then takes its whole spot
+-- back, less its titlebar: the same gaps as tiled.
+local OMARCHY_INSET = 10
+local function keep_tiled_gaps(spots)
+  local ok, bar = pcall(hl.get_config, "plugin:hyprbars:bar_height")
+  bar = (ok and tonumber(bar)) or 0
+  for address, spot in pairs(spots) do
+    local w = hl.get_window(address)
+    if w and w.floating and not w.pinned and (w.fullscreen or 0) == 0 and w.at and w.size then
+      -- Omarchy's in-place spot (its titlebar height is a fixed 30).
+      local inset_x = spot.x + OMARCHY_INSET
+      if math.abs(w.at.x - inset_x) <= 2 and math.abs(w.size.x - (spot.width - OMARCHY_INSET * 2)) <= 2 then
+        local window = address
+        hl.dispatch(hl.dsp.window.resize({ x = spot.width, y = spot.height - bar, relative = false, window = window }))
+        hl.dispatch(hl.dsp.window.move({ x = spot.x, y = spot.y + bar, relative = false, window = window }))
+      end
+    end
+  end
+end
+if type(o) == "table" and type(o.workspace_mode) == "function" and not o.window_style_gaps then
+  local workspace_mode = o.workspace_mode
+  o.workspace_mode = function(spec)
+    local spots
+    if type(spec) == "table" and spec.mode == "floating" and spec.workspace ~= nil then
+      spots = {}
+      for _, w in ipairs(hl.get_workspace_windows(tostring(spec.workspace)) or {}) do
+        if not w.floating and (w.fullscreen or 0) == 0 and w.at and w.size then
+          spots["address:" .. w.address] = { x = w.at.x, y = w.at.y, width = w.size.x, height = w.size.y }
+        end
+      end
+    end
+    local r = workspace_mode(spec)
+    if spots and next(spots) then
+      -- Once Omarchy's moves have landed.
+      hl.timer(guard("keeping the tiled gaps", function()
+        keep_tiled_gaps(spots)
+      end), { timeout = 60, type = "oneshot" })
+    end
+    return r
+  end
+  o.window_style_gaps = true
+end
+
 -- Unpinned (popped back in, undocked): fitted again, titlebar and all, once
 -- the pop-out or the Dock has finished with it.
 hl.on("window.pin", guard("fitting an unpinned window", function(window)
