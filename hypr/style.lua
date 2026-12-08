@@ -117,11 +117,13 @@ local GLOBALS = { "shadow_look", "shadow_size", "shadow_opacity", "shadow_unfocu
   "mode_keys", "key_mode", "key_pop", "key_dock", "key_drawer",
   "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size",
   "mission_blur", "mission_frost", "mission_dim",
+  "glass_blur", "glass_dim",
   "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser",
   "border_animation", "border_animation_repeat" }
 local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser" }
 local TERMINAL = { "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
 local MISSION = { "mission_blur", "mission_frost", "mission_dim" }
+local GLASS = { "glass_blur", "glass_dim" }
 local is_global = {}
 for _, k in ipairs(GLOBALS) do
   is_global[k] = true
@@ -184,6 +186,12 @@ local defaults = {
   mission_blur = 42,
   mission_frost = 12,
   mission_dim = 15,
+  -- Omarchy's Glassy windows (and glassy bar, dock and menus): how blurred
+  -- what shows through is, and how much darker, each 0 to 100. The defaults
+  -- are Omarchy's own (blur size 4, 2 passes, brightness 0.75). The same for
+  -- every theme, like the Glassy switch itself.
+  glass_blur = 20,
+  glass_dim = 25,
   -- The titlebars Omarchy gives windows on a floating workspace: the style of
   -- their minimize, maximize and close buttons ("omarchy": its own thin
   -- characters; the rest Nerd Font icons, see TITLEBAR_STYLES), their size,
@@ -1869,6 +1877,31 @@ local function apply_mission()
   mac_mission_control_config.dim = config.mission_dim
 end
 
+-- Glass ------------------------------------------------------------------------------
+
+-- Omarchy's glass (default/hypr/glass.lua, loaded with its Glassy toggles)
+-- sets Hyprland's one blur for everything see-through. This loads after the
+-- config, so its strength and dimming win; it leaves blur on or off as
+-- Omarchy has it. A session rendering on the CPU keeps Omarchy's (blur costs
+-- every frame there).
+local function apply_glass()
+  if type(o) == "table" and type(o.software_rendering_defaults) == "function" and o.software_rendering_defaults() then
+    return
+  end
+  local blur = math.max(0, math.min(100, tonumber(config.glass_blur) or defaults.glass_blur))
+  local dim = math.max(0, math.min(100, tonumber(config.glass_dim) or defaults.glass_dim))
+  hl.config({
+    decoration = {
+      blur = {
+        -- 20 is Omarchy's size 4 with 2 passes; 100 is size 20 with 4.
+        size = math.max(1, math.floor(blur / 5 + 0.5)),
+        passes = blur <= 30 and 2 or blur <= 60 and 3 or 4,
+        brightness = 1 - dim / 100,
+      },
+    },
+  })
+end
+
 -- Terminal effects ------------------------------------------------------------------
 
 -- Ghostty's custom shaders: the cursor trail and the bloom. Ghostty can't hand
@@ -2214,6 +2247,8 @@ local function set(kind, option, v)
       guard("the terminal effects", apply_terminal)()
     elseif kind:sub(1, 8) == "mission_" then
       guard("the Mission Control backdrop", apply_mission)()
+    elseif kind:sub(1, 6) == "glass_" then
+      guard("the glass", apply_glass)()
     else
       apply_shadow()
     end
@@ -2261,6 +2296,10 @@ local function reset(kind)
       config[k] = defaults[k]
     end
     guard("the Mission Control backdrop", apply_mission)()
+    for _, k in ipairs(GLASS) do
+      config[k] = defaults[k]
+    end
+    guard("the glass", apply_glass)()
     config.border_animation = defaults.border_animation
     config.border_animation_repeat = defaults.border_animation_repeat
     guard("animating the border", apply_border_animation)()
@@ -2407,7 +2446,7 @@ local function open(tab, index)
       .. '"themes":[%s],"current_theme":%s,"theme_look":%s,"other_theme_looks":%s,"sidebar":%s,"agent":%s,'
       .. '"omarchy":{"border_size":%d,"rounding":%d,"gaps":%d,"gaps_out":%d,"height":%s},"shadow":{"look":%s,"size":%s,"opacity":%s,"unfocused":%s,'
       .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s,'
-      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s,"mission_blur":%s,"mission_frost":%s,"mission_dim":%s}}',
+      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s,"mission_blur":%s,"mission_frost":%s,"mission_dim":%s,"glass_blur":%s,"glass_dim":%s}}',
     json_string(m and m.name or ""), tostring(dirty), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
     table.concat(present, ","), table.concat(palettes, ","), table.concat(unfocused, ","),
     table.concat(themes, ","), json_string(current_name), tostring(theme_looks[current_theme] ~= nil), tostring(other_looks),
@@ -2424,7 +2463,8 @@ local function open(tab, index)
     json(config.titlebar_icons), json(config.titlebar_fade), json(config.titlebar_side), json(config.titlebar_padding), tostring(titlebar_has("icon_fade_ms")), json(config.border_animation), json(config.border_animation_repeat),
     -- The border windows get when no colour is set: the current theme's.
     json(theme_active[1] and ("#" .. theme_active[1]) or ""), json(config.titlebar_colour), json(config.titlebar_browser),
-    json(config.mission_blur), json(config.mission_frost), json(config.mission_dim))
+    json(config.mission_blur), json(config.mission_frost), json(config.mission_dim),
+    json(config.glass_blur), json(config.glass_dim))
   hl.exec_cmd("omarchy-shell -q window-style-panel open " .. quote(payload))
 end
 
@@ -2646,6 +2686,7 @@ hl.timer(guard("binding the mode keys", bind_mode_keys), { timeout = 100, type =
 guard("applying the window style", apply)()
 guard("the terminal effects", apply_terminal)()
 guard("the Mission Control backdrop", apply_mission)()
+guard("the glass", apply_glass)()
 guard("animating the border", apply_border_animation)()
 -- The titlebars: this theme's settings may differ from what the config just
 -- loaded with (a theme change); then the file is rewritten and the config

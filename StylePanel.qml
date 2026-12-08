@@ -68,6 +68,28 @@ Scope {
     onLoadFailed: root.islandBarInstalled = false
     onFileChanged: reload()
   }
+  // Omarchy's Glassy windows: on while its toggle file is there. The Glass
+  // row switches it with `omarchy hyprland window transparency`, then puts
+  // this plugin's opacity rules back on top of Glassy's (its rule for every
+  // window can otherwise land after them, and a focused browser goes glassy).
+  property bool glassy: false
+  FileView {
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/toggles/hypr/window-glassy.lua"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.glassy = true
+    onLoadFailed: root.glassy = false
+    onFileChanged: reload()
+  }
+  Process {
+    id: glassSwitch
+    onExited: reapply.restart()
+  }
+  Timer {
+    id: reapply
+    interval: 800
+    onTriggered: Quickshell.execDetached(["hyprctl", "eval", "window_style.apply()"])
+  }
   FileView {
     path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
     watchChanges: true
@@ -131,6 +153,13 @@ Scope {
     { key: "shadow_opacity", label: "Shadow strength", hint: "0 is clear, 100 solid", type: "number", min: 0, max: 1, step: 0.05, unit: "%", global: true },
     { key: "shadow_unfocused", label: "Shadow on unfocused windows", hint: "Off: only the focused window has one", type: "bool", global: true }
   ]
+  // On All windows: Omarchy's Glassy windows, and how frosted the glass is.
+  readonly property var glassRows: [
+    { key: "_glass", label: "Glass", hint: "See-through windows blur what is behind them (Omarchy's Glassy); off: plainly see-through. Needs window opacity below 100%", type: "bool", glassy: true },
+    { key: "glass_blur", label: "Blur", hint: "How blurred what shows through is; Omarchy's is 20. Also the glassy bar, dock and menus", type: "number", min: 0, max: 100, step: 5, unit: "", global: true, needs: "_glass" },
+    { key: "glass_dim", label: "Dim", hint: "How much darker it is; Omarchy's is 25, 0 keeps it bright", type: "number", min: 0, max: 100, step: 5, unit: "", global: true, needs: "_glass" }
+  ]
+  readonly property var glassDefaults: ({ glass_blur: 20, glass_dim: 25 })
   // On All windows: how new windows open (every window but dialogs and the agent's).
   readonly property var openRows: [
     { key: "open_as", label: "Open new windows as", hint: "Workspace: as its layout says (Super + L); floating: centred, Super + T tiles one; popped: as Super + O; docked: Dock plugin", type: "enum",
@@ -237,7 +266,7 @@ Scope {
     { key: "_shared", label: "Set all other themes to this style", hint: "Every theme uses " + themeLabel(currentTheme) + "'s look; their own custom looks are deleted", type: "action" }
   ] : []
   // Rows are grouped under headings, in this order (stable within a group).
-  readonly property var sectionOrder: ["Bar", "Theme", "Border", "Look", "Shadow", "Gaps", "Titlebar", "Size", "Sidebar", "Ghostty effects", "Backdrop", "New windows", "Themes"]
+  readonly property var sectionOrder: ["Bar", "Theme", "Border", "Look", "Glass", "Shadow", "Gaps", "Titlebar", "Size", "Sidebar", "Ghostty effects", "Backdrop", "New windows", "Themes"]
   function sectionOf(row) {
     var k = row.key
     if (row.islands) return "Bar"
@@ -246,6 +275,7 @@ Scope {
     if (k === "open_as") return "New windows"
     if (k.indexOf("terminal_") === 0) return "Ghostty effects"
     if (k.indexOf("mission_") === 0) return "Backdrop"
+    if (row.glassy || k.indexOf("glass_") === 0) return "Glass"
     if (k.indexOf("titlebar_") === 0) return "Titlebar"
     if (k === "theme") return "Theme"
     if (k.indexOf("border") === 0) return "Border"
@@ -267,7 +297,7 @@ Scope {
     list.sort(function(a, b) { return a.s - b.s || a.i - b.i })
     return list.map(function(x) { return x.r })
   }
-  readonly property var rawRows: tab === "all" ? options.concat(borderAnimationRows).concat(gapRows).concat(shadowRows).concat(titlebarRows).concat(openRows).concat(agentOptions !== null ? agentRows : []) : tab === "menus" ? menuRows : tab === "bar" ? barRows
+  readonly property var rawRows: tab === "all" ? options.concat(glassRows).concat(borderAnimationRows).concat(gapRows).concat(shadowRows).concat(titlebarRows).concat(openRows).concat(agentOptions !== null ? agentRows : []) : tab === "menus" ? menuRows : tab === "bar" ? barRows
     : tab === "terminal" ? terminalRows
     : tab === "mission" ? missionRows
     : tab === "scratchpad" ? scratchpadRows
@@ -288,6 +318,7 @@ Scope {
     for (var kind in kinds) if (set(kind)) return true
     if (terminalSet()) return true
     if (missionSet()) return true
+    for (var gk in glassDefaults) if (shadow[gk] !== undefined && shadow[gk] !== glassDefaults[gk]) return true
     for (var t in titlebarDefaults) if (shadow[t] !== undefined && shadow[t] !== titlebarDefaults[t]) return true
     // How windows open isn't part of the look: the reset leaves it.
     return shadow.look !== undefined && (shadow.look !== "glow" || shadow.size !== 6 || shadow.opacity !== 0.2 || shadow.unfocused === false)
@@ -343,12 +374,13 @@ Scope {
   function lookup(row) {
     if (row.action) return { value: null, from: "own" }
     if (row.islands) return { value: barId === "island-bar", from: "own" }
+    if (row.glassy || row.key === "_glass") return { value: glassy, from: "own" }
     if (row.sidebar) return { value: sidebarOptions[row.key], from: "own" }
     if (row.agent) return { value: agentOptions[row.key], from: "own" }
     if (row.global) {
       var g = { shadow_look: shadow.look, shadow_size: shadow.size, shadow_opacity: shadow.opacity, shadow_unfocused: shadow.unfocused,
                 open_as: shadow.open_as }[row.key]
-      if (row.key.indexOf("terminal_") === 0 || row.key.indexOf("titlebar_") === 0 || row.key.indexOf("border_animation") === 0 || row.key.indexOf("mission_") === 0) g = shadow[row.key]
+      if (row.key.indexOf("terminal_") === 0 || row.key.indexOf("titlebar_") === 0 || row.key.indexOf("border_animation") === 0 || row.key.indexOf("mission_") === 0 || row.key.indexOf("glass_") === 0) g = shadow[row.key]
       return { value: g, from: "own" }
     }
     // A row another kind's value shows (a menus' rounding: tiled windows').
@@ -481,7 +513,7 @@ Scope {
   function store(key, v, global) {
     if (global) {
       var s = Object.assign({}, shadow)
-      s[key.indexOf("terminal_") === 0 || key.indexOf("titlebar_") === 0 || key.indexOf("border_animation") === 0 || key.indexOf("mission_") === 0 ? key : { shadow_look: "look", shadow_size: "size", shadow_opacity: "opacity", shadow_unfocused: "unfocused",
+      s[key.indexOf("terminal_") === 0 || key.indexOf("titlebar_") === 0 || key.indexOf("border_animation") === 0 || key.indexOf("mission_") === 0 || key.indexOf("glass_") === 0 ? key : { shadow_look: "look", shadow_size: "size", shadow_opacity: "opacity", shadow_unfocused: "unfocused",
           open_as: "open_as" }[key]] = v
       shadow = s
     } else {
@@ -550,6 +582,13 @@ Scope {
       else v = Math.min(row.max, Math.max(row.min, Math.round((v + step * row.step) / row.step) * row.step))
       v = Math.round(v * 1000) / 1000
     }
+    if (row.glassy) {
+      if (glassSwitch.running) return
+      glassy = v
+      glassSwitch.command = ["omarchy", "hyprland", "window", "transparency", v ? "glassy" : "transparent"]
+      glassSwitch.running = true
+      return
+    }
     if (row.islands) {
       barId = v ? "island-bar" : "omarchy.bar"
       Quickshell.execDetached(["omarchy", "bar", "use", barId])
@@ -580,7 +619,7 @@ Scope {
   function clear(row) {
     // The titlebar's colour back to Omarchy's choice.
     if (row.key === "titlebar_colour") { store(row.key, "", true); return }
-    if (row.action || row.islands || row.global || row.follows || row.sidebar || row.agent || lookup(row).from !== "own") return
+    if (row.action || row.islands || row.glassy || row.global || row.follows || row.sidebar || row.agent || lookup(row).from !== "own") return
     store(row.key, null, false)
   }
 
@@ -588,7 +627,7 @@ Scope {
     var k = Object.assign({}, kinds)
     if (tab === "all") {
       for (var name in k) k[name] = {}
-      shadow = Object.assign({ look: "glow", size: 6, opacity: 0.2, unfocused: true, open_as: shadow.open_as, titlebar_fades: shadow.titlebar_fades }, terminalDefaults, titlebarDefaults, missionDefaults)
+      shadow = Object.assign({ look: "glow", size: 6, opacity: 0.2, unfocused: true, open_as: shadow.open_as, titlebar_fades: shadow.titlebar_fades }, terminalDefaults, titlebarDefaults, missionDefaults, glassDefaults)
     } else if (tab === "terminal") {
       shadow = Object.assign({}, shadow, terminalDefaults)
     } else if (tab === "mission") {

@@ -56,6 +56,13 @@ Sidebars tab).
   makes the look in use every theme's: the custom looks of all other themes
   are deleted. How new windows open, the mode keys, the titlebars and the
   border animation are the same for every theme.
+- **Glass** (All windows): Omarchy's Glassy windows, switched on and off
+  here (`omarchy hyprland window transparency glassy` / `transparent`), so
+  see-through windows blur what is behind them. Blur (0 to 100, Omarchy's is
+  20) and Dim (0 to 100, Omarchy's is 25; 0 keeps it bright) set how frosted
+  the glass is, for the glassy bar, dock and menus too. How see-through each
+  window is stays the Window opacity rows; focused browsers stay solid. The
+  same for every theme.
 - **Titlebar** (All windows): the titlebars Omarchy gives windows on a
   floating workspace. Button style (Omarchy's own, Nerd Font icon sets, or
   the Mac's traffic lights, also in the theme's accent; every style covers
@@ -161,6 +168,8 @@ return {
   mission_blur = 42,                   -- Mac Mission Control plugin's backdrop, 0 to 100: blur,
   mission_frost = 12,                  --   the pale frost over it,
   mission_dim = 15,                    --   and the dark over that (same for every theme)
+  glass_blur = 20,                     -- Glassy windows: blur, 0 to 100 (Omarchy's is 20)
+  glass_dim = 25,                      --   and how much darker, 0 to 100 (Omarchy's is 25)
   all = { border_colour = "accent", border_colour_2 = "#33ccff", border_opacity_2 = 0.6, border_angle = 90 },
   border_animation = "medium",         -- "off", "slow", "medium", "fast": a gradient border turning
   border_animation_repeat = "loop",    -- or "once": one turn per focus
