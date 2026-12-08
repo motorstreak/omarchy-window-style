@@ -23,7 +23,9 @@ Item {
   readonly property int shrink: Math.max(1, Math.round(1 + strength * 0.15))
   readonly property int blurMax: Math.round(8 + strength * 0.4)
   readonly property real saturation: 1 - strength * 0.004
-  readonly property real haze: strength * 0.0012
+  // A light theme's frost is brighter: a stronger pale haze.
+  property bool light: false
+  readonly property real haze: light ? 0.12 + strength * 0.003 : strength * 0.0012
 
   readonly property string link: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/current/background"
   property string wallpaper: ""
@@ -45,8 +47,9 @@ Item {
 
   IpcHandler {
     target: "window-style-frost"
-    function set(mode: string, strength: string): string {
+    function set(mode: string, strength: string, tone: string): string {
       root.mode = mode === "focus" || mode === "always" ? mode : "off"
+      root.light = tone === "light"
       var n = parseInt(strength, 10)
       root.strength = isNaN(n) ? 30 : Math.max(0, Math.min(100, n))
       if (root.active) { root.refreshWallpaper(); if (!focusProbe.running) focusProbe.running = true }

@@ -2066,11 +2066,28 @@ end
 -- config, so its strength and dimming win; it leaves blur on or off as
 -- Omarchy has it. A session rendering on the CPU keeps Omarchy's (blur costs
 -- every frame there).
+-- A light theme (as omarchy-theme-color decides: colors.toml's mode, a
+-- light.mode marker, or else a light background): its frost is brighter.
+local function light_theme()
+  local mode = theme_colors:match('\n%s*mode%s*=%s*"(%a+)"')
+  if mode then
+    return mode == "light"
+  end
+  local f = io.open(state_home .. "/omarchy/current/theme/light.mode", "r")
+  if f then
+    f:close()
+    return true
+  end
+  local bg = colour_in(theme_colors, "background")
+  return bg ~= nil and luminance(bg) > 0.5
+end
+
 local function apply_glass()
+  local light = light_theme()
   -- The wallpaper's frost is drawn by this plugin's shell service.
   local mode = GLASS_WALLPAPER[config.glass_wallpaper] and config.glass_wallpaper or defaults.glass_wallpaper
   local frost = math.max(0, math.min(100, tonumber(config.glass_wallpaper_blur) or defaults.glass_wallpaper_blur))
-  hl.exec_cmd("omarchy-shell -q window-style-frost set " .. mode .. " " .. math.floor(frost + 0.5))
+  hl.exec_cmd("omarchy-shell -q window-style-frost set " .. mode .. " " .. math.floor(frost + 0.5) .. " " .. (light and "light" or "dark"))
   if type(o) == "table" and type(o.software_rendering_defaults) == "function" and o.software_rendering_defaults() then
     return
   end
@@ -2082,7 +2099,9 @@ local function apply_glass()
         -- 20 is Omarchy's size 4 with 2 passes; 100 is size 20 with 4.
         size = math.max(1, math.floor(blur / 5 + 0.5)),
         passes = blur <= 30 and 2 or blur <= 60 and 3 or 4,
-        brightness = 1 - dim / 100,
+        -- Light themes: frosted glass lifted brighter (Hyprland goes to 2),
+        -- Dim still taking it down from there.
+        brightness = (light and 1.2 or 1) - dim / 100,
       },
     },
   })
