@@ -1069,8 +1069,9 @@ local function clear_bar(w)
     return
   end
   local r = m.reserved or {}
-  local border = border_width("floating") or omarchy_border_size
-  local top = m.y + (r.top or 0) + edge_gap() + border + bar
+  -- The titlebar's top where a tiled window's would be: the outer gap below
+  -- the bar (as floating workspaces keep the tiled gaps).
+  local top = m.y + (r.top or 0) + edge_gap() + bar
   if w.at.y < top then
     hl.dispatch(hl.dsp.window.move({ x = w.at.x, y = top, window = "address:" .. w.address }))
   end
@@ -1183,6 +1184,30 @@ if type(o) == "table" and type(o.workspace_mode) == "function" and not o.window_
   end
   o.window_style_gaps = true
 end
+
+-- Every floating window with a titlebar, fitted and kept under the bar: on
+-- each config load, which a new titlebar height (or bar, or gap) brings, so
+-- windows placed for a shorter titlebar don't end up with it on the bar.
+local function fit_all()
+  for _, w in ipairs(hl.get_windows() or {}) do
+    local bar = titlebar_height(w)
+    local m = w.monitor
+    if w.floating and bar > 0 and not is_sidebar(w) and (w.fullscreen or 0) == 0 and m and m.scale and w.at and w.size then
+      local r = m.reserved or {}
+      local top = m.y + (r.top or 0) + edge_gap() + bar
+      if w.at.y < top then
+        -- Down just enough, where it is across; shorter if that runs it off.
+        local bottom = m.y + math.floor(m.height / m.scale) - (r.bottom or 0) - edge_gap()
+        local address = "address:" .. w.address
+        if top + w.size.y > bottom then
+          hl.dispatch(hl.dsp.window.resize({ x = w.size.x, y = math.max(100, bottom - top), relative = false, window = address }))
+        end
+        hl.dispatch(hl.dsp.window.move({ x = w.at.x, y = top, relative = false, window = address }))
+      end
+    end
+  end
+end
+hl.timer(guard("keeping titlebars under the bar", fit_all), { timeout = 800, type = "oneshot" })
 
 -- Unpinned (popped back in, undocked): fitted again, titlebar and all, once
 -- the pop-out or the Dock has finished with it.
