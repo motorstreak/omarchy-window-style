@@ -469,6 +469,10 @@ Scope {
 
   // A highlight rounded more (Hyprland's rounding, up to a pill) keeps its
   // text further from its ends, so it never crowds the curve.
+  // The card's padding: more as its corners round, so the title, save button
+  // and hints keep clear of them.
+  readonly property int cardPadding: Style.spacing.panelPadding + Math.round(Math.min(Style.cornerRadius, Style.space(40)) * 0.3)
+
   function inset(base, h) {
     return base + Math.round(Math.max(0, Math.min(Style.cornerRadius, h / 2) - Style.space(6)) * 0.5)
   }
@@ -810,8 +814,8 @@ Scope {
         anchors.right: saveRow.left
         anchors.rightMargin: Style.space(12)
         anchors.top: parent.top
-        anchors.leftMargin: Style.spacing.panelPadding
-        anchors.topMargin: Style.spacing.panelPadding
+        anchors.leftMargin: root.cardPadding
+        anchors.topMargin: root.cardPadding
         spacing: Style.space(2)
 
         Text {
@@ -845,7 +849,7 @@ Scope {
         id: saveRow
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: Style.spacing.panelPadding
+        anchors.margins: root.cardPadding
         spacing: Style.space(6)
         layoutDirection: Qt.RightToLeft
 
@@ -914,7 +918,7 @@ Scope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.margins: Style.spacing.panelPadding
+        anchors.margins: root.cardPadding
         textFormat: Text.PlainText
         text: root.tab === "terminal" || root.tab === "mission" ? "Tab next · ↑↓ choose · ←→ change · Enter on the last row · Ctrl+S save · Esc close"
             : root.typing ? "Pick a colour, or type six hex digits · Enter sets it · Esc closes"
@@ -932,7 +936,7 @@ Scope {
         id: nav
         anchors.left: parent.left
         anchors.top: header.bottom
-        anchors.leftMargin: Style.spacing.panelPadding
+        anchors.leftMargin: root.cardPadding
         anchors.topMargin: Style.space(18)
         width: Style.space(190)
         spacing: Style.space(2)
@@ -1025,7 +1029,7 @@ Scope {
         anchors.left: divider.right
         anchors.leftMargin: Style.space(16)
         anchors.right: parent.right
-        anchors.rightMargin: Style.spacing.panelPadding
+        anchors.rightMargin: root.cardPadding
         anchors.top: header.bottom
         anchors.topMargin: Style.space(12)
         anchors.bottom: footer.top
