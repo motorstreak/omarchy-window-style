@@ -157,9 +157,12 @@ Scope {
   readonly property var glassRows: [
     { key: "_glass", label: "Glass", hint: "See-through windows blur what is behind them (Omarchy's Glassy); off: plainly see-through. Needs window opacity below 100%", type: "bool", glassy: true },
     { key: "glass_blur", label: "Blur", hint: "How blurred what shows through is; Omarchy's is 20. Also the glassy bar, dock and menus", type: "number", min: 0, max: 100, step: 5, unit: "", global: true, needs: "_glass" },
-    { key: "glass_dim", label: "Dim", hint: "How much darker it is; Omarchy's is 25, 0 keeps it bright", type: "number", min: 0, max: 100, step: 5, unit: "", global: true, needs: "_glass" }
+    { key: "glass_dim", label: "Dim", hint: "How much darker it is; Omarchy's is 25, 0 keeps it bright", type: "number", min: 0, max: 100, step: 5, unit: "", global: true, needs: "_glass" },
+    { key: "glass_wallpaper", label: "Frost the wallpaper", hint: "A blurred wallpaper too: while a window has focus (click the desktop to clear it), or always", type: "enum",
+      options: ["off", "focus", "always"], labels: { off: "Off", focus: "While a window has focus", always: "Always" }, global: true },
+    { key: "glass_wallpaper_blur", label: "Wallpaper blur", hint: "How frosted the wallpaper is; 30 is light", type: "number", min: 0, max: 100, step: 5, unit: "", global: true, needs: "glass_wallpaper" }
   ]
-  readonly property var glassDefaults: ({ glass_blur: 20, glass_dim: 25 })
+  readonly property var glassDefaults: ({ glass_blur: 20, glass_dim: 25, glass_wallpaper: "off", glass_wallpaper_blur: 30 })
   // On All windows: how new windows open (every window but dialogs and the agent's).
   readonly property var openRows: [
     { key: "open_as", label: "Open new windows as", hint: "Workspace: as its layout says (Super + L); floating: centred, Super + T tiles one; popped: as Super + O; docked: Dock plugin", type: "enum",
@@ -407,7 +410,7 @@ Scope {
   }
 
   function enabled(row) {
-    return !row.needs || lookup({ key: row.needs, global: row.global }).value !== false
+    return !row.needs || lookup({ key: row.needs, global: row.global }).value !== false && lookup({ key: row.needs, global: row.global }).value !== "off"
   }
 
   function themeLabel(slug) {
@@ -462,7 +465,7 @@ Scope {
     if (row.type === "action") return confirmingShared ? "Press again" : ""
     var l = lookup(row), v = l.value, text
     if (row.type === "bool") text = v === true ? "On" : "Off"
-    else if (row.type === "enum") text = String(v)
+    else if (row.type === "enum") text = row.labels && row.labels[v] ? row.labels[v] : String(v)
     else if (row.type === "colour") { var c = colourOf(v); text = c ? c.label : v && v !== "none" ? String(v) : (row.unset || "theme's") }
     else if (row.type === "theme") text = v === "current" ? "Omarchy's (" + themeLabel(currentTheme) + ")" : themeLabel(v)
     else if (typeof v !== "number" && row.unset) text = row.unset

@@ -61,8 +61,11 @@ Sidebars tab).
   see-through windows blur what is behind them. Blur (0 to 100, Omarchy's is
   20) and Dim (0 to 100, Omarchy's is 25; 0 keeps it bright) set how frosted
   the glass is, for the glassy bar, dock and menus too. How see-through each
-  window is stays the Window opacity rows; browsers stay solid, focused or not. The
-  same for every theme.
+  window is stays the Window opacity rows; browsers stay solid, focused or not.
+  Frost the wallpaper blurs the wallpaper too, always or while a window has
+  focus (a click on the desktop takes focus off the windows and clears it;
+  video wallpapers aren't frosted), with its own Wallpaper blur. The same for
+  every theme.
 - **Titlebar** (All windows): the titlebars Omarchy gives windows on a
   floating workspace. Button style (Omarchy's own, Nerd Font icon sets, or
   the Mac's traffic lights, also in the theme's accent; every style covers
@@ -170,6 +173,8 @@ return {
   mission_dim = 15,                    --   and the dark over that (same for every theme)
   glass_blur = 20,                     -- Glassy windows: blur, 0 to 100 (Omarchy's is 20)
   glass_dim = 25,                      --   and how much darker, 0 to 100 (Omarchy's is 25)
+  glass_wallpaper = "focus",           -- frost the wallpaper too: "off", "focus" (a window has focus), "always"
+  glass_wallpaper_blur = 30,           --   how frosted, 0 to 100
   all = { border_colour = "accent", border_colour_2 = "#33ccff", border_opacity_2 = 0.6, border_angle = 90 },
   border_animation = "medium",         -- "off", "slow", "medium", "fast": a gradient border turning
   border_animation_repeat = "loop",    -- or "once": one turn per focus

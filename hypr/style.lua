@@ -117,13 +117,14 @@ local GLOBALS = { "shadow_look", "shadow_size", "shadow_opacity", "shadow_unfocu
   "mode_keys", "key_mode", "key_pop", "key_dock", "key_drawer",
   "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size",
   "mission_blur", "mission_frost", "mission_dim",
-  "glass_blur", "glass_dim",
+  "glass_blur", "glass_dim", "glass_wallpaper", "glass_wallpaper_blur",
   "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser",
   "border_animation", "border_animation_repeat" }
 local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser" }
 local TERMINAL = { "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
 local MISSION = { "mission_blur", "mission_frost", "mission_dim" }
-local GLASS = { "glass_blur", "glass_dim" }
+local GLASS = { "glass_blur", "glass_dim", "glass_wallpaper", "glass_wallpaper_blur" }
+local GLASS_WALLPAPER = { off = true, focus = true, always = true }
 local is_global = {}
 for _, k in ipairs(GLOBALS) do
   is_global[k] = true
@@ -192,6 +193,11 @@ local defaults = {
   -- every theme, like the Glassy switch itself.
   glass_blur = 20,
   glass_dim = 25,
+  -- The wallpaper frosted too (the shell draws a blurred copy over it): "off",
+  -- "focus" (while a window has focus; a click on the desktop clears it) or
+  -- "always"; and how frosted, 0 to 100.
+  glass_wallpaper = "off",
+  glass_wallpaper_blur = 30,
   -- The titlebars Omarchy gives windows on a floating workspace: the style of
   -- their minimize, maximize and close buttons ("omarchy": its own thin
   -- characters; the rest Nerd Font icons, see TITLEBAR_STYLES), their size,
@@ -1879,6 +1885,10 @@ end
 -- Omarchy has it. A session rendering on the CPU keeps Omarchy's (blur costs
 -- every frame there).
 local function apply_glass()
+  -- The wallpaper's frost is drawn by this plugin's shell service.
+  local mode = GLASS_WALLPAPER[config.glass_wallpaper] and config.glass_wallpaper or defaults.glass_wallpaper
+  local frost = math.max(0, math.min(100, tonumber(config.glass_wallpaper_blur) or defaults.glass_wallpaper_blur))
+  hl.exec_cmd("omarchy-shell -q window-style-frost set " .. mode .. " " .. math.floor(frost + 0.5))
   if type(o) == "table" and type(o.software_rendering_defaults) == "function" and o.software_rendering_defaults() then
     return
   end
@@ -2206,7 +2216,8 @@ local function set(kind, option, v)
         or (kind == "titlebar_side" and v ~= "right" and v ~= "left")
         or (kind == "border_animation" and BORDER_ANIMATION[v] == nil)
         or (kind == "border_animation_repeat" and v ~= "loop" and v ~= "once")
-        or (kind == "titlebar_icons" and not TITLEBAR_ICONS[v]) then
+        or (kind == "titlebar_icons" and not TITLEBAR_ICONS[v])
+        or (kind == "glass_wallpaper" and not GLASS_WALLPAPER[v]) then
       return
     end
     config[kind] = v
@@ -2440,7 +2451,7 @@ local function open(tab, index)
       .. '"themes":[%s],"current_theme":%s,"theme_look":%s,"other_theme_looks":%s,"sidebar":%s,"agent":%s,'
       .. '"omarchy":{"border_size":%d,"rounding":%d,"gaps":%d,"gaps_out":%d,"height":%s},"shadow":{"look":%s,"size":%s,"opacity":%s,"unfocused":%s,'
       .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s,'
-      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s,"mission_blur":%s,"mission_frost":%s,"mission_dim":%s,"glass_blur":%s,"glass_dim":%s}}',
+      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s,"mission_blur":%s,"mission_frost":%s,"mission_dim":%s,"glass_blur":%s,"glass_dim":%s,"glass_wallpaper":%s,"glass_wallpaper_blur":%s}}',
     json_string(m and m.name or ""), tostring(dirty), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
     table.concat(present, ","), table.concat(palettes, ","), table.concat(unfocused, ","),
     table.concat(themes, ","), json_string(current_name), tostring(theme_looks[current_theme] ~= nil), tostring(other_looks),
@@ -2458,7 +2469,7 @@ local function open(tab, index)
     -- The border windows get when no colour is set: the current theme's.
     json(theme_active[1] and ("#" .. theme_active[1]) or ""), json(config.titlebar_colour), json(config.titlebar_browser),
     json(config.mission_blur), json(config.mission_frost), json(config.mission_dim),
-    json(config.glass_blur), json(config.glass_dim))
+    json(config.glass_blur), json(config.glass_dim), json(config.glass_wallpaper), json(config.glass_wallpaper_blur))
   hl.exec_cmd("omarchy-shell -q window-style-panel open " .. quote(payload))
 end
 

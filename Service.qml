@@ -134,6 +134,7 @@ Item {
   Component.onCompleted: load()
 
   StylePanel {}
+  WallpaperFrost {}
 
 
   // The shell destroys services on every plugin rescan and restart, not only
