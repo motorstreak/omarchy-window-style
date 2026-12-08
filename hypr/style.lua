@@ -2082,6 +2082,20 @@ local function light_theme()
   return bg ~= nil and luminance(bg) > 0.5
 end
 
+-- A light theme's see-through terminals look laid over white, milky glass:
+-- the terminal's background at alpha `a` over a white layer that hides `w`
+-- of what's behind is the same as one background, more solid, nearer white.
+local MILK = 0.6
+local function terminal_glass()
+  local a = math.max(0.1, math.min(1, tonumber(config.glass_terminal_opacity) or defaults.glass_terminal_opacity))
+  local bg = colour_in(theme_colors, "background")
+  if not light_theme() or bg == nil then
+    return a, nil
+  end
+  local alpha = a + (1 - a) * MILK
+  return alpha, mix(bg, "ffffff", (1 - a) * MILK / alpha)
+end
+
 local function apply_glass()
   local light = light_theme()
   -- The wallpaper's frost is drawn by this plugin's shell service.
@@ -2160,7 +2174,8 @@ end
 -- new windows.
 local function apply_glass_terminals()
   local on = config.glass_text_solid
-  local alpha = string.format("%.2f", terminal_opacity())
+  local a, milk = terminal_glass()
+  local alpha = string.format("%.2f", a)
   local kitty_dir = xdg_config .. "/kitty"
   local kitty_main = read_file(kitty_dir .. "/kitty.conf")
   if kitty_main ~= nil then
@@ -2168,7 +2183,7 @@ local function apply_glass_terminals()
     local included = ("\n" .. kitty_main):find("\n%s*include%s+window%-style%.conf") ~= nil
     if on or included or read_file(file) ~= nil then
       local text = "# From the Window Style plugin (SUPER + ALT + W, Glass): written whole on every change.\n"
-        .. (on and ("background_opacity " .. alpha .. "\n") or "")
+        .. (on and ("background_opacity " .. alpha .. "\n" .. (milk and ("background #" .. milk .. "\n") or "")) or "")
       local changed = write_if_changed(file, text)
       if not included then
         local f = io.open(kitty_dir .. "/kitty.conf", "a")
@@ -2192,7 +2207,8 @@ local function apply_glass_terminals()
     local included = foot_main:find(line, 1, true) ~= nil
     if on or included or read_file(file) ~= nil then
       write_if_changed(file, "# From the Window Style plugin (SUPER + ALT + W, Glass): written whole on every change.\n"
-        .. (on and ("[colors-dark]\nalpha=" .. alpha .. "\n[colors-light]\nalpha=" .. alpha .. "\n") or ""))
+        .. (on and ("[colors-dark]\nalpha=" .. alpha .. "\n" .. (milk and ("background=" .. milk .. "\n") or "")
+          .. "[colors-light]\nalpha=" .. alpha .. "\n" .. (milk and ("background=" .. milk .. "\n") or "")) or ""))
       if not included then
         -- In [main], after the theme's include, so it wins: after the last
         -- include line before the first other section, else at the top.
@@ -2278,7 +2294,11 @@ local function apply_terminal()
   end
   -- Solid text (Glass): the background alone is see-through.
   if config.glass_text_solid then
-    lines[#lines + 1] = string.format("background-opacity = %.2f", terminal_opacity())
+    local a, milk = terminal_glass()
+    lines[#lines + 1] = string.format("background-opacity = %.2f", a)
+    if milk then
+      lines[#lines + 1] = "background = #" .. milk
+    end
   end
   if write_if_changed(include, table.concat(lines, "\n") .. "\n") then
     changed = true
