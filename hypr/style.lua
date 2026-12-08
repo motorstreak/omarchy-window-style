@@ -1500,6 +1500,18 @@ local function apply_titlebars()
   pcall(rule, "window-style-pinned-no-titlebar", { match = { pin = true }, ["hyprbars:no_bar"] = true })
   -- See-through bars blur what's behind them, as glass windows do.
   pcall(hl.config, { plugin = { hyprbars = { bar_blur = titlebar_alpha() < 0.999 } } })
+  -- The buttons' hover background (and coloured buttons) rounded like the
+  -- window's corner, sharing its centre: the corner's radius less the button's
+  -- inset from the bar's top (Omarchy's are square; traffic lights stay round,
+  -- and the plugin caps it at a circle).
+  if not TITLEBAR_LIGHTS[config.titlebar_buttons] then
+    local ok_h, h = pcall(hl.get_config, "plugin:hyprbars:bar_height")
+    local ok_s, size = pcall(hl.get_config, "plugin:hyprbars:bar_button_size")
+    h = (ok_h and tonumber(h)) or config.titlebar_height
+    size = (ok_s and tonumber(size)) or config.titlebar_button_size
+    local r = value("floating", "rounding") or omarchy_rounding
+    pcall(hl.config, { plugin = { hyprbars = { button_rounding = math.max(0, math.floor(r - (h - size) / 2 + 0.5)) } } })
+  end
   local bar = titlebar_colour()
   if bar then
     -- Unfocused buttons: clear (they show each window's own bar colour, a
