@@ -158,11 +158,13 @@ Scope {
     { key: "_glass", label: "Glass", hint: "See-through windows blur what is behind them (Omarchy's Glassy); off: plainly see-through. Needs window opacity below 100%", type: "bool", glassy: true },
     { key: "glass_blur", label: "Blur", hint: "How blurred what shows through is; Omarchy's is 20. Also the glassy bar, dock and menus", type: "number", min: 0, max: 100, step: 5, unit: "", global: true, needs: "_glass" },
     { key: "glass_dim", label: "Dim", hint: "How much darker it is; Omarchy's is 25, 0 keeps it bright", type: "number", min: 0, max: 100, step: 5, unit: "", global: true, needs: "_glass" },
+    { key: "glass_text_solid", label: "Keep text solid", hint: "Windows don't fade (it fades their text too); terminals get a see-through background instead. Other apps are solid", type: "bool", global: true },
+    { key: "glass_terminal_opacity", label: "Terminal background", hint: "kitty, Ghostty and foot (new foot windows); 0 is clear, 100 solid", type: "number", min: 0.3, max: 1, step: 0.05, unit: "%", global: true, needs: "glass_text_solid" },
     { key: "glass_wallpaper", label: "Frost the wallpaper", hint: "A blurred wallpaper too: while a window has focus (click the desktop to clear it), or always", type: "enum",
       options: ["off", "focus", "always"], labels: { off: "Off", focus: "While a window has focus", always: "Always" }, global: true },
     { key: "glass_wallpaper_blur", label: "Wallpaper blur", hint: "How frosted the wallpaper is; 30 is light", type: "number", min: 0, max: 100, step: 5, unit: "", global: true, needs: "glass_wallpaper" }
   ]
-  readonly property var glassDefaults: ({ glass_blur: 20, glass_dim: 25, glass_wallpaper: "off", glass_wallpaper_blur: 30 })
+  readonly property var glassDefaults: ({ glass_blur: 20, glass_dim: 25, glass_wallpaper: "off", glass_wallpaper_blur: 30, glass_text_solid: false, glass_terminal_opacity: 0.75 })
   // On All windows: how new windows open (every window but dialogs and the agent's).
   readonly property var openRows: [
     { key: "open_as", label: "Open new windows as", hint: "Workspace: as its layout says (Super + L); floating: centred, Super + T tiles one; popped: as Super + O; docked: Dock plugin", type: "enum",

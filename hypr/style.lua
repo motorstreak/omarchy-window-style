@@ -117,13 +117,13 @@ local GLOBALS = { "shadow_look", "shadow_size", "shadow_opacity", "shadow_unfocu
   "mode_keys", "key_mode", "key_pop", "key_dock", "key_drawer",
   "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size",
   "mission_blur", "mission_frost", "mission_dim",
-  "glass_blur", "glass_dim", "glass_wallpaper", "glass_wallpaper_blur",
+  "glass_blur", "glass_dim", "glass_wallpaper", "glass_wallpaper_blur", "glass_text_solid", "glass_terminal_opacity",
   "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser",
   "border_animation", "border_animation_repeat" }
 local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser" }
 local TERMINAL = { "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
 local MISSION = { "mission_blur", "mission_frost", "mission_dim" }
-local GLASS = { "glass_blur", "glass_dim", "glass_wallpaper", "glass_wallpaper_blur" }
+local GLASS = { "glass_blur", "glass_dim", "glass_wallpaper", "glass_wallpaper_blur", "glass_text_solid", "glass_terminal_opacity" }
 local GLASS_WALLPAPER = { off = true, focus = true, always = true }
 local is_global = {}
 for _, k in ipairs(GLOBALS) do
@@ -198,6 +198,11 @@ local defaults = {
   -- "always"; and how frosted, 0 to 100.
   glass_wallpaper = "off",
   glass_wallpaper_blur = 30,
+  -- Hyprland's opacity fades a whole window, its text too. On, every window
+  -- is solid and terminals (kitty, Ghostty, foot) draw a see-through
+  -- background of their own instead, under solid text, this opaque (0 to 1).
+  glass_text_solid = false,
+  glass_terminal_opacity = 0.75,
   -- The titlebars Omarchy gives windows on a floating workspace: the style of
   -- their minimize, maximize and close buttons ("omarchy": its own thin
   -- characters; the rest Nerd Font icons, see TITLEBAR_STYLES), their size,
@@ -813,6 +818,10 @@ local function opacity_match(match)
 end
 
 local function opacity_of(kind)
+  -- Solid text: no window fades; terminals' backgrounds do it instead.
+  if config.glass_text_solid then
+    return "1.000 1.000"
+  end
   local a, i = value(kind, "opacity"), value(kind, "opacity_unfocused")
   if a == nil and i == nil then
     return nil
@@ -1932,6 +1941,10 @@ local function read_file(path)
   return text
 end
 
+local function terminal_opacity()
+  return math.max(0.1, math.min(1, tonumber(config.glass_terminal_opacity) or defaults.glass_terminal_opacity))
+end
+
 local function write_if_changed(path, text)
   if read_file(path) == text then
     return false
@@ -1945,6 +1958,82 @@ local function write_if_changed(path, text)
   return true
 end
 
+-- kitty and foot: their backgrounds see-through, under solid text (Glass's
+-- "Keep text solid"). Each gets a file of the plugin's own, included from its
+-- config once (appended through, so a dotfiles link stays a link); a config
+-- never turned on is left alone. kitty reloads on SIGUSR1; foot reads it in
+-- new windows.
+local function apply_glass_terminals()
+  local on = config.glass_text_solid
+  local alpha = string.format("%.2f", terminal_opacity())
+  local kitty_dir = xdg_config .. "/kitty"
+  local kitty_main = read_file(kitty_dir .. "/kitty.conf")
+  if kitty_main ~= nil then
+    local file = kitty_dir .. "/window-style.conf"
+    local included = ("\n" .. kitty_main):find("\n%s*include%s+window%-style%.conf") ~= nil
+    if on or included or read_file(file) ~= nil then
+      local text = "# From the Window Style plugin (SUPER + ALT + W, Glass): written whole on every change.\n"
+        .. (on and ("background_opacity " .. alpha .. "\n") or "")
+      local changed = write_if_changed(file, text)
+      if not included then
+        local f = io.open(kitty_dir .. "/kitty.conf", "a")
+        if f then
+          f:write((kitty_main:sub(-1) == "\n" and "" or "\n")
+            .. "\n# See-through background (Glass) from the Window Style plugin: SUPER + ALT + W.\ninclude window-style.conf\n")
+          f:close()
+          changed = true
+        end
+      end
+      if changed then
+        hl.exec_cmd("pkill -USR1 -x kitty")
+      end
+    end
+  end
+  local foot_dir = xdg_config .. "/foot"
+  local foot_main = read_file(foot_dir .. "/foot.ini")
+  if foot_main ~= nil then
+    local file = foot_dir .. "/window-style.ini"
+    local line = "include=" .. file
+    local included = foot_main:find(line, 1, true) ~= nil
+    if on or included or read_file(file) ~= nil then
+      write_if_changed(file, "# From the Window Style plugin (SUPER + ALT + W, Glass): written whole on every change.\n"
+        .. (on and ("[colors-dark]\nalpha=" .. alpha .. "\n[colors-light]\nalpha=" .. alpha .. "\n") or ""))
+      if not included then
+        -- In [main], after the theme's include, so it wins: after the last
+        -- include line before the first other section, else at the top.
+        local out, done, in_main = {}, false, true
+        local lines_in = {}
+        for l in (foot_main .. (foot_main:sub(-1) == "\n" and "" or "\n")):gmatch("([^\n]*)\n") do
+          lines_in[#lines_in + 1] = l
+        end
+        local at = 0
+        for n, l in ipairs(lines_in) do
+          if l:match("^%s*%[") and not l:match("^%s*%[main%]") then
+            break
+          end
+          if l:match("^%s*include%s*=") or l:match("^%s*%[main%]") then
+            at = n
+          end
+        end
+        for n, l in ipairs(lines_in) do
+          if n == 1 and at == 0 then
+            out[#out + 1] = line
+          end
+          out[#out + 1] = l
+          if n == at then
+            out[#out + 1] = line
+          end
+        end
+        local f = io.open(foot_dir .. "/foot.ini", "w")
+        if f then
+          f:write(table.concat(out, "\n") .. "\n")
+          f:close()
+        end
+      end
+    end
+  end
+end
+
 local function apply_terminal()
   local main = read_file(ghostty_dir .. "/config")
   if main == nil then
@@ -1952,7 +2041,7 @@ local function apply_terminal()
   end
   local include = ghostty_dir .. "/window-style"
   local included = ("\n" .. main .. "\n"):find("\n%s*config%-file%s*=%s*%??window%-style%s*\n") ~= nil
-  local any = config.terminal_trail or config.terminal_bloom
+  local any = config.terminal_trail or config.terminal_bloom or config.glass_text_solid
   -- Never turned on: Ghostty's folder is left alone.
   if not any and not included and read_file(include) == nil then
     return
@@ -1991,6 +2080,10 @@ local function apply_terminal()
   -- The trail moves on its own: Ghostty draws it only while animating.
   if config.terminal_trail then
     lines[#lines + 1] = "custom-shader-animation = true"
+  end
+  -- Solid text (Glass): the background alone is see-through.
+  if config.glass_text_solid then
+    lines[#lines + 1] = string.format("background-opacity = %.2f", terminal_opacity())
   end
   if write_if_changed(include, table.concat(lines, "\n") .. "\n") then
     changed = true
@@ -2252,6 +2345,11 @@ local function set(kind, option, v)
       guard("the terminal effects", apply_terminal)()
     elseif kind:sub(1, 8) == "mission_" then
       guard("the Mission Control backdrop", apply_mission)()
+    elseif kind == "glass_text_solid" or kind == "glass_terminal_opacity" then
+      -- Every window's opacity, and the terminals' backgrounds.
+      guard("applying the window style", apply)()
+      guard("the terminal effects", apply_terminal)()
+      guard("the terminals' glass", apply_glass_terminals)()
     elseif kind:sub(1, 6) == "glass_" then
       guard("the glass", apply_glass)()
     else
@@ -2305,6 +2403,8 @@ local function reset(kind)
       config[k] = defaults[k]
     end
     guard("the glass", apply_glass)()
+    guard("the terminal effects", apply_terminal)()
+    guard("the terminals' glass", apply_glass_terminals)()
     config.border_animation = defaults.border_animation
     config.border_animation_repeat = defaults.border_animation_repeat
     guard("animating the border", apply_border_animation)()
@@ -2451,7 +2551,7 @@ local function open(tab, index)
       .. '"themes":[%s],"current_theme":%s,"theme_look":%s,"other_theme_looks":%s,"sidebar":%s,"agent":%s,'
       .. '"omarchy":{"border_size":%d,"rounding":%d,"gaps":%d,"gaps_out":%d,"height":%s},"shadow":{"look":%s,"size":%s,"opacity":%s,"unfocused":%s,'
       .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s,'
-      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s,"mission_blur":%s,"mission_frost":%s,"mission_dim":%s,"glass_blur":%s,"glass_dim":%s,"glass_wallpaper":%s,"glass_wallpaper_blur":%s}}',
+      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s,"mission_blur":%s,"mission_frost":%s,"mission_dim":%s,"glass_blur":%s,"glass_dim":%s,"glass_wallpaper":%s,"glass_wallpaper_blur":%s,"glass_text_solid":%s,"glass_terminal_opacity":%s}}',
     json_string(m and m.name or ""), tostring(dirty), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
     table.concat(present, ","), table.concat(palettes, ","), table.concat(unfocused, ","),
     table.concat(themes, ","), json_string(current_name), tostring(theme_looks[current_theme] ~= nil), tostring(other_looks),
@@ -2469,7 +2569,8 @@ local function open(tab, index)
     -- The border windows get when no colour is set: the current theme's.
     json(theme_active[1] and ("#" .. theme_active[1]) or ""), json(config.titlebar_colour), json(config.titlebar_browser),
     json(config.mission_blur), json(config.mission_frost), json(config.mission_dim),
-    json(config.glass_blur), json(config.glass_dim), json(config.glass_wallpaper), json(config.glass_wallpaper_blur))
+    json(config.glass_blur), json(config.glass_dim), json(config.glass_wallpaper), json(config.glass_wallpaper_blur),
+    json(config.glass_text_solid), json(config.glass_terminal_opacity))
   hl.exec_cmd("omarchy-shell -q window-style-panel open " .. quote(payload))
 end
 
@@ -2690,6 +2791,7 @@ hl.timer(guard("binding the mode keys", bind_mode_keys), { timeout = 100, type =
 -- looks once the others have loaded too.
 guard("applying the window style", apply)()
 guard("the terminal effects", apply_terminal)()
+guard("the terminals' glass", apply_glass_terminals)()
 guard("the Mission Control backdrop", apply_mission)()
 guard("the glass", apply_glass)()
 guard("animating the border", apply_border_animation)()

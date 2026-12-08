@@ -62,7 +62,12 @@ Sidebars tab).
   20) and Dim (0 to 100, Omarchy's is 25; 0 keeps it bright) set how frosted
   the glass is, for the glassy bar, dock and menus too. How see-through each
   window is stays the Window opacity rows; browsers stay solid, focused or not.
-  Frost the wallpaper blurs the wallpaper too, always or while a window has
+  Hyprland's opacity fades a whole window, text included: Keep text solid
+  makes every window solid and gives terminals (kitty, Ghostty, foot) a
+  see-through background of their own instead (Terminal background), so the
+  glass shows behind crisp text. It adds an include line to kitty.conf and
+  foot.ini once (window-style.conf / window-style.ini); foot takes it in new
+  windows. Frost the wallpaper blurs the wallpaper too, always or while a window has
   focus (a click on the desktop takes focus off the windows and clears it;
   video wallpapers aren't frosted), with its own Wallpaper blur. The same for
   every theme.
@@ -175,6 +180,8 @@ return {
   glass_dim = 25,                      --   and how much darker, 0 to 100 (Omarchy's is 25)
   glass_wallpaper = "focus",           -- frost the wallpaper too: "off", "focus" (a window has focus), "always"
   glass_wallpaper_blur = 30,           --   how frosted, 0 to 100
+  glass_text_solid = true,             -- windows solid; terminals' backgrounds see-through instead
+  glass_terminal_opacity = 0.75,       --   how opaque those backgrounds are, 0 to 1
   all = { border_colour = "accent", border_colour_2 = "#33ccff", border_opacity_2 = 0.6, border_angle = 90 },
   border_animation = "medium",         -- "off", "slow", "medium", "fast": a gradient border turning
   border_animation_repeat = "loop",    -- or "once": one turn per focus
