@@ -2082,18 +2082,20 @@ local function light_theme()
   return bg ~= nil and luminance(bg) > 0.5
 end
 
--- A light theme's see-through terminals look laid over white, milky glass:
+-- See-through terminals look laid over white in a light theme, milky glass
+-- (black in a dark one, smoked):
 -- the terminal's background at alpha `a` over a white layer that hides `w`
 -- of what's behind is the same as one background, more solid, nearer white.
 local MILK = 0.6
 local function terminal_glass()
   local a = math.max(0.1, math.min(1, tonumber(config.glass_terminal_opacity) or defaults.glass_terminal_opacity))
   local bg = colour_in(theme_colors, "background")
-  if not light_theme() or bg == nil then
+  if bg == nil then
     return a, nil
   end
+  -- A dark theme's the same over black: smoked glass.
   local alpha = a + (1 - a) * MILK
-  return alpha, mix(bg, "ffffff", (1 - a) * MILK / alpha)
+  return alpha, mix(bg, light_theme() and "ffffff" or "000000", (1 - a) * MILK / alpha)
 end
 
 local function apply_glass()
