@@ -1473,11 +1473,37 @@ local function titlebar_alpha()
   return math.max(0, math.min(1, a))
 end
 -- "rrggbb" as Hyprbars' colour, at the titlebars' opacity.
+-- A light theme (as omarchy-theme-color decides: colors.toml's mode, a
+-- light.mode marker, or else a light background): its frost is brighter.
+local function light_theme()
+  local mode = theme_colors:match('\n%s*mode%s*=%s*"(%a+)"')
+  if mode then
+    return mode == "light"
+  end
+  local f = io.open(state_home .. "/omarchy/current/theme/light.mode", "r")
+  if f then
+    f:close()
+    return true
+  end
+  local bg = colour_in(theme_colors, "background")
+  return bg ~= nil and luminance(bg) > 0.5
+end
+
+-- How much of what's behind see-through glass (terminals, titlebars) a
+-- layer under it hides: white in a light theme, black in a dark one.
+local MILK = 0.6
+-- `a` of colour `hex` over that layer, as one colour and alpha.
+local function over_backing(hex, a)
+  local alpha = a + (1 - a) * MILK
+  return mix(hex, light_theme() and "ffffff" or "000000", (1 - a) * MILK / alpha), alpha
+end
+
 local function bar_rgba(hex)
   local a = titlebar_alpha()
   if a >= 0.999 then
     return "rgb(" .. hex .. ")"
   end
+  hex, a = over_backing(hex, a)
   return string.format("rgba(%s%02x)", hex, math.floor(a * 255 + 0.5))
 end
 
@@ -2066,27 +2092,11 @@ end
 -- config, so its strength and dimming win; it leaves blur on or off as
 -- Omarchy has it. A session rendering on the CPU keeps Omarchy's (blur costs
 -- every frame there).
--- A light theme (as omarchy-theme-color decides: colors.toml's mode, a
--- light.mode marker, or else a light background): its frost is brighter.
-local function light_theme()
-  local mode = theme_colors:match('\n%s*mode%s*=%s*"(%a+)"')
-  if mode then
-    return mode == "light"
-  end
-  local f = io.open(state_home .. "/omarchy/current/theme/light.mode", "r")
-  if f then
-    f:close()
-    return true
-  end
-  local bg = colour_in(theme_colors, "background")
-  return bg ~= nil and luminance(bg) > 0.5
-end
 
 -- See-through terminals look laid over white in a light theme, milky glass
 -- (black in a dark one, smoked):
 -- the terminal's background at alpha `a` over a white layer that hides `w`
 -- of what's behind is the same as one background, more solid, nearer white.
-local MILK = 0.6
 local function terminal_glass()
   local a = math.max(0.1, math.min(1, tonumber(config.glass_terminal_opacity) or defaults.glass_terminal_opacity))
   local bg = colour_in(theme_colors, "background")
@@ -2094,8 +2104,8 @@ local function terminal_glass()
     return a, nil
   end
   -- A dark theme's the same over black: smoked glass.
-  local alpha = a + (1 - a) * MILK
-  return alpha, mix(bg, light_theme() and "ffffff" or "000000", (1 - a) * MILK / alpha)
+  local hex, alpha = over_backing(bg, a)
+  return alpha, hex
 end
 
 local function apply_glass()
