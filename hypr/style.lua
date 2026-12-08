@@ -1126,22 +1126,36 @@ end
 -- A workspace turned floating (Super + L): Omarchy frees each window where it
 -- was tiled but draws it 10 px in on every side (IN_PLACE_INSET in
 -- default/hypr/workspace-modes.lua), so floating windows sit 20 px further
--- apart than tiled ones. Their tiled spots are noted first; each window Omarchy
--- floated in place (not the lone ones it centres) then takes its whole spot
--- back, less its titlebar: the same gaps as tiled.
-local OMARCHY_INSET = 10
+-- apart than tiled ones. Their tiled spots are noted first; then each window
+-- Omarchy would float in place (in view, not filling 80% of the screen both
+-- ways: the rest it centres) takes its whole spot back, less its titlebar:
+-- the same gaps as tiled. Late enough to follow Omarchy's open rule, which
+-- Hyprland applies to open windows too when the mode redefines it.
+local LONE_SHARE = 0.8
+local function usable_area(m)
+  local width, height = math.floor(m.width / m.scale), math.floor(m.height / m.scale)
+  if (m.transform or 0) % 2 == 1 then
+    width, height = height, width
+  end
+  local r = m.reserved or {}
+  local left, top = r.left or r[1] or 0, r.top or r[2] or 0
+  local right, bottom = r.right or r[3] or 0, r.bottom or r[4] or 0
+  return { x = (m.x or 0) + left, y = (m.y or 0) + top, width = width - left - right, height = height - top - bottom }
+end
 local function keep_tiled_gaps(spots)
   local ok, bar = pcall(hl.get_config, "plugin:hyprbars:bar_height")
   bar = (ok and tonumber(bar)) or 0
   for address, spot in pairs(spots) do
     local w = hl.get_window(address)
-    if w and w.floating and not w.pinned and (w.fullscreen or 0) == 0 and w.at and w.size then
-      -- Omarchy's in-place spot (its titlebar height is a fixed 30).
-      local inset_x = spot.x + OMARCHY_INSET
-      if math.abs(w.at.x - inset_x) <= 2 and math.abs(w.size.x - (spot.width - OMARCHY_INSET * 2)) <= 2 then
-        local window = address
-        hl.dispatch(hl.dsp.window.resize({ x = spot.width, y = spot.height - bar, relative = false, window = window }))
-        hl.dispatch(hl.dsp.window.move({ x = spot.x, y = spot.y + bar, relative = false, window = window }))
+    local m = w and w.monitor
+    if w and w.floating and not w.pinned and (w.fullscreen or 0) == 0 and m and m.width then
+      local area = usable_area(m)
+      local in_view = spot.x >= area.x and spot.x + spot.width <= area.x + area.width
+        and spot.y >= area.y and spot.y + spot.height <= area.y + area.height
+      local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
+      if in_view and not fills then
+        hl.dispatch(hl.dsp.window.resize({ x = spot.width, y = spot.height - bar, relative = false, window = address }))
+        hl.dispatch(hl.dsp.window.move({ x = spot.x, y = spot.y + bar, relative = false, window = address }))
       end
     end
   end
@@ -1163,7 +1177,7 @@ if type(o) == "table" and type(o.workspace_mode) == "function" and not o.window_
       -- Once Omarchy's moves have landed.
       hl.timer(guard("keeping the tiled gaps", function()
         keep_tiled_gaps(spots)
-      end), { timeout = 60, type = "oneshot" })
+      end), { timeout = 200, type = "oneshot" })
     end
     return r
   end
