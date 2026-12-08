@@ -29,6 +29,20 @@ Item {
   property string wallpaper: ""
   property bool windowFocused: false
 
+  // The desktop has keyboard focus: a click on it took focus off the windows.
+  // Layers don't belong to a workspace, so that focus would stay here after a
+  // workspace or layout switch, and typing went nowhere. On any such switch,
+  // or a window taking focus, the layer stops taking keyboard focus for a
+  // moment, which hands it back to the windows.
+  property bool desktopFocused: false
+  property bool takesFocus: true
+  function release() {
+    desktopFocused = false
+    takesFocus = false
+    regrab.restart()
+  }
+  Timer { id: regrab; interval: 300; onTriggered: root.takesFocus = true }
+
   IpcHandler {
     target: "window-style-frost"
     function set(mode: string, strength: string): string {
@@ -68,12 +82,19 @@ Item {
 
   Connections {
     target: Hyprland
-    enabled: root.mode === "focus"
+    enabled: root.active
     function onRawEvent(event) {
-      if (event.name === "activewindowv2") {
+      var name = event.name
+      if (name === "activewindowv2") {
         var data = String(event.data || "").trim()
         root.windowFocused = data !== "" && data !== ","
-      } else if (event.name === "closewindow" || event.name === "workspacev2") {
+        if (root.windowFocused) root.desktopFocused = false
+      } else if (name === "workspacev2" || name === "focusedmonv2" || name === "activespecialv2"
+                 || name === "activelayout" || name === "openwindow" || name === "changefloatingmode"
+                 || name === "moveworkspacev2" || name === "movewindowv2") {
+        if (root.desktopFocused) root.release()
+        if (!focusProbe.running) focusProbe.running = true
+      } else if (name === "closewindow") {
         if (!focusProbe.running) focusProbe.running = true
       }
     }
@@ -95,7 +116,7 @@ Item {
 
       // Unmapped while clear. Held a moment after a click so the second click
       // of a double-click lands here too.
-      visible: shown > 0 || clickHold.running
+      visible: shown > 0 || clickHold.running || root.desktopFocused
       color: "transparent"
       anchors { top: true; bottom: true; left: true; right: true }
       exclusionMode: ExclusionMode.Ignore
@@ -105,14 +126,14 @@ Item {
       // desktop would (Hyprland keeps it on the last window otherwise, so a
       // floating workspace never cleared): no window has focus, the frost
       // clears. Clicking a window gives it focus back.
-      WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+      WlrLayershell.keyboardFocus: root.takesFocus ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
       Timer { id: clickHold; interval: 600 }
 
       MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onPressed: clickHold.restart()
+        onPressed: { root.desktopFocused = true; clickHold.restart() }
         // Omarchy's desktop double-clicks: left = backgrounds, right = themes.
         onDoubleClicked: function(mouse) {
           var payload = JSON.stringify({ source: mouse.button === Qt.RightButton ? "themes" : "backgrounds" })

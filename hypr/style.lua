@@ -947,9 +947,58 @@ local function round(window)
   end
 end
 hl.on("window.update_rules", guard("rounding a floating window", round))
+
+-- Opacity set on the window itself, which beats every rule whatever its order
+-- (rules alone lost to Omarchy's Glassy rule for every window now and then, and
+-- a focused browser went see-through). Browsers are always solid; with "Keep
+-- text solid" every window is. A window once set this way keeps being set (a
+-- property can't be unset): its kind's opacity, or solid.
+local propped = {} -- address -> "focused unfocused" as set
+local function is_browser(window)
+  for _, tag in ipairs(window.tags or {}) do
+    local t = tag:gsub("%*$", "")
+    if t == "chromium-based-browser" or t == "firefox-based-browser" then
+      return true
+    end
+  end
+  return false
+end
+local function opacity_props(window)
+  if window == nil or window.address == nil then
+    return
+  end
+  local solid = config.glass_text_solid or is_browser(window)
+  if not solid and not propped[window.address] then
+    return
+  end
+  local a, i = "1", "1"
+  if not solid then
+    local o = opacity_of(window.floating and "floating" or "tiled")
+    if o then
+      a, i = o:match("^(%S+) (%S+)$")
+    end
+  end
+  local key = a .. " " .. i
+  if propped[window.address] == key then
+    return
+  end
+  propped[window.address] = key
+  local selector = "address:" .. window.address
+  hl.dispatch(hl.dsp.window.set_prop({ prop = "opacity", value = a, window = selector }))
+  hl.dispatch(hl.dsp.window.set_prop({ prop = "opacity_inactive", value = i, window = selector }))
+end
+hl.on("window.update_rules", guard("setting a window's opacity", opacity_props))
+hl.on("window.open", guard("setting a window's opacity", function(window)
+  local address = window and window.address
+  -- Its tags (a browser's) come with its rules, just after it opens.
+  hl.timer(function()
+    opacity_props(address and hl.get_window("address:" .. address))
+  end, { timeout = 150, type = "oneshot" })
+end))
 hl.on("window.close", function(window)
   if window and window.address then
     rounded[window.address] = nil
+    propped[window.address] = nil
     if framed[window.address] then
       framed[window.address] = nil
       save_framed()
@@ -1559,6 +1608,7 @@ local function apply()
   end
   for _, w in ipairs(hl.get_windows()) do
     guard("rounding a floating window", round)(w)
+    guard("setting a window's opacity", opacity_props)(w)
   end
 
   -- Shadows. Hyprland has one switch and look for every window. When any kind

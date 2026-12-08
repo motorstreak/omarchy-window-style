@@ -69,7 +69,8 @@ Sidebars tab).
   foot.ini once (window-style.conf / window-style.ini); foot takes it in new
   windows. Frost the wallpaper blurs the wallpaper too, always or while a window has
   focus (a click on the desktop takes focus off the windows and clears it;
-  video wallpapers aren't frosted), with its own Wallpaper blur. The same for
+  video wallpapers aren't frosted; switching workspace or layout hands
+  keyboard focus straight back to the windows), with its own Wallpaper blur. The same for
   every theme.
 - **Titlebar** (All windows): the titlebars Omarchy gives windows on a
   floating workspace. Button style (Omarchy's own, Nerd Font icon sets, or
