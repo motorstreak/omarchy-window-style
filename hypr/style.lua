@@ -2102,6 +2102,9 @@ local function apply_glass()
         -- Light themes: frosted glass lifted brighter (Hyprland goes to 2),
         -- Dim still taking it down from there.
         brightness = (light and 1.2 or 1) - dim / 100,
+        -- Glassy's colour boost (0.35) turns a light theme's frost into
+        -- strong colour behind the text; held low there it stays pale.
+        vibrancy = light and 0.1 or 0.35,
       },
     },
   })
