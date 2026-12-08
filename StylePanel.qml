@@ -230,6 +230,8 @@ Scope {
     { key: "titlebar_button_size", label: "Button size", hint: "Omarchy's are 20", type: "number", min: 14, max: 40, step: 1, unit: "px", global: true },
     { key: "titlebar_height", label: "Titlebar height", hint: "Omarchy's is 30", type: "number", min: 20, max: 56, step: 1, unit: "px", global: true },
     { key: "titlebar_colour", label: "Titlebar colour", hint: "Unset: Omarchy's, made readable; background: the theme's, as the terminal; ⌫ back", type: "colour", global: true, unset: "Omarchy's" },
+    { key: "titlebar_opacity", label: "Titlebar opacity", hint: "0 is clear, 100 solid; the title and buttons stay solid; unset: as the windows; ⌫ back", type: "number", min: 0, max: 1, step: 0.05, unit: "%", global: true,
+      unset: "as windows (" + Math.round((shadow.titlebar_opacity_windows === undefined ? 1 : shadow.titlebar_opacity_windows) * 100) + "%)", start: shadow.titlebar_opacity_windows === undefined ? 1 : shadow.titlebar_opacity_windows },
     { key: "titlebar_browser", label: "Browsers match their tab strip", hint: "Chromium and its kin: the titlebar in their tab strip's colour", type: "bool", global: true },
     { key: "titlebar_padding", label: "Edge padding", hint: "Space between the bar's ends and its title and buttons; Omarchy's is 10", type: "number", min: 0, max: 40, step: 1, unit: "px", global: true },
     { key: "titlebar_icons", label: "Show buttons", hint: titlebarFades ? "Always, while the pointer is over a button, or anywhere on the titlebar" : "Always, or only while the pointer is over a button",
@@ -244,7 +246,7 @@ Scope {
     { key: "border_animation_repeat", label: "Repeat", hint: "Loop: it keeps turning; once: one turn each time a window is focused", type: "enum",
       options: ["loop", "once"], global: true }
   ]
-  readonly property var titlebarDefaults: ({ titlebar_buttons: "omarchy", titlebar_button_size: 20, titlebar_height: 30, titlebar_icons: "always", titlebar_fade: 0, titlebar_side: "right", titlebar_padding: 10, titlebar_colour: "", titlebar_browser: false })
+  readonly property var titlebarDefaults: ({ titlebar_buttons: "omarchy", titlebar_button_size: 20, titlebar_height: 30, titlebar_icons: "always", titlebar_fade: 0, titlebar_side: "right", titlebar_padding: 10, titlebar_colour: "", titlebar_browser: false, titlebar_opacity: null })
   readonly property var terminalDefaults: ({ terminal_trail: false, terminal_bloom: false, terminal_bloom_strength: 0.35, terminal_bloom_size: 6 })
   function terminalSet() {
     for (var k in terminalDefaults) if (shadow[k] !== undefined && shadow[k] !== terminalDefaults[k]) return true
@@ -386,6 +388,8 @@ Scope {
       var g = { shadow_look: shadow.look, shadow_size: shadow.size, shadow_opacity: shadow.opacity, shadow_unfocused: shadow.unfocused,
                 open_as: shadow.open_as }[row.key]
       if (row.key.indexOf("terminal_") === 0 || row.key.indexOf("titlebar_") === 0 || row.key.indexOf("border_animation") === 0 || row.key.indexOf("mission_") === 0 || row.key.indexOf("glass_") === 0) g = shadow[row.key]
+      // -1: as the windows (shown unset).
+      if (row.key === "titlebar_opacity" && typeof g === "number" && g < 0) g = null
       return { value: g, from: "own" }
     }
     // A row another kind's value shows (a menus' rounding: tiled windows').
@@ -624,6 +628,8 @@ Scope {
   function clear(row) {
     // The titlebar's colour back to Omarchy's choice.
     if (row.key === "titlebar_colour") { store(row.key, "", true); return }
+    // The titlebar's opacity back to the windows'.
+    if (row.key === "titlebar_opacity") { store(row.key, -1, true); shadow = Object.assign({}, shadow, { titlebar_opacity: null }); return }
     if (row.action || row.islands || row.glassy || row.global || row.follows || row.sidebar || row.agent || lookup(row).from !== "own") return
     store(row.key, null, false)
   }

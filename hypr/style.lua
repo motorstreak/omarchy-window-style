@@ -118,9 +118,9 @@ local GLOBALS = { "shadow_look", "shadow_size", "shadow_opacity", "shadow_unfocu
   "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size",
   "mission_blur", "mission_frost", "mission_dim",
   "glass_blur", "glass_dim", "glass_wallpaper", "glass_wallpaper_blur", "glass_text_solid", "glass_terminal_opacity",
-  "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser",
+  "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser", "titlebar_opacity",
   "border_animation", "border_animation_repeat" }
-local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser" }
+local TITLEBAR = { "titlebar_buttons", "titlebar_button_size", "titlebar_height", "titlebar_icons", "titlebar_fade", "titlebar_side", "titlebar_padding", "titlebar_colour", "titlebar_browser", "titlebar_opacity" }
 local TERMINAL = { "terminal_trail", "terminal_bloom", "terminal_bloom_strength", "terminal_bloom_size" }
 local MISSION = { "mission_blur", "mission_frost", "mission_dim" }
 local GLASS = { "glass_blur", "glass_dim", "glass_wallpaper", "glass_wallpaper_blur", "glass_text_solid", "glass_terminal_opacity" }
@@ -226,6 +226,10 @@ local defaults = {
   -- Chromium-based browsers' titlebars in their tab strip's colour (the
   -- theme's chromium.theme, which Omarchy gives them), not titlebar_colour.
   titlebar_browser = false,
+  -- How solid the titlebar is, 0 to 1 (its title and buttons stay solid);
+  -- below 1 it blurs what shows through. -1: as the windows (floating ones'
+  -- opacity, the setting, even while "Keep text solid" keeps them solid).
+  titlebar_opacity = -1,
   -- A gradient border (a theme's, like Labra's) turning around each window:
   -- "off", or once every "slow" 10 s, "medium" 6 s, "fast" 2.5 s (Hyprland's
   -- borderangle animation, looped).
@@ -1373,6 +1377,23 @@ do
     f:close()
   end
 end
+-- The titlebars' opacity: its own, or the windows'.
+local function titlebar_alpha()
+  local a = config.titlebar_opacity
+  if type(a) ~= "number" or a < 0 then
+    a = value("floating", "opacity") or 1
+  end
+  return math.max(0, math.min(1, a))
+end
+-- "rrggbb" as Hyprbars' colour, at the titlebars' opacity.
+local function bar_rgba(hex)
+  local a = titlebar_alpha()
+  if a >= 0.999 then
+    return "rgb(" .. hex .. ")"
+  end
+  return string.format("rgba(%s%02x)", hex, math.floor(a * 255 + 0.5))
+end
+
 local function current_theme_name()
   local f = io.open(state_home .. "/omarchy/current/theme.name", "r")
   local name = f and (f:read("l") or "") or ""
@@ -1410,17 +1431,19 @@ local function apply_titlebars()
   if browser then
     local light = contrast(browser, "000000") > contrast(browser, "ffffff")
     pcall(rule, "window-style-browser-titlebar", { match = browser_match,
-      ["hyprbars:bar_color"] = "rgb(" .. browser .. ")",
+      ["hyprbars:bar_color"] = bar_rgba(browser),
       ["hyprbars:title_color"] = light and "rgb(1a1a1a)" or "rgb(f0f0f0)" })
   else
     pcall(no_rule, "window-style-browser-titlebar", browser_match)
   end
   pcall(rule, "window-style-pinned-no-titlebar", { match = { pin = true }, ["hyprbars:no_bar"] = true })
+  -- See-through bars blur what's behind them, as glass windows do.
+  pcall(hl.config, { plugin = { hyprbars = { bar_blur = titlebar_alpha() < 0.999 } } })
   local bar = titlebar_colour()
   if bar then
     -- Unfocused buttons: clear (they show each window's own bar colour, a
     -- browser's too), but traffic lights stay as grey circles.
-    pcall(hl.config, { plugin = { hyprbars = { bar_color = "rgb(" .. bar .. ")",
+    pcall(hl.config, { plugin = { hyprbars = { bar_color = bar_rgba(bar),
       inactive_button_color = TITLEBAR_LIGHTS[config.titlebar_buttons] and "rgba(80808059)" or "rgba(00000000)" } } })
   end
 end
@@ -2601,7 +2624,7 @@ local function open(tab, index)
       .. '"themes":[%s],"current_theme":%s,"theme_look":%s,"other_theme_looks":%s,"sidebar":%s,"agent":%s,'
       .. '"omarchy":{"border_size":%d,"rounding":%d,"gaps":%d,"gaps_out":%d,"height":%s},"shadow":{"look":%s,"size":%s,"opacity":%s,"unfocused":%s,'
       .. '"open_as":%s,"terminal_trail":%s,"terminal_bloom":%s,"terminal_bloom_strength":%s,"terminal_bloom_size":%s,'
-      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s,"mission_blur":%s,"mission_frost":%s,"mission_dim":%s,"glass_blur":%s,"glass_dim":%s,"glass_wallpaper":%s,"glass_wallpaper_blur":%s,"glass_text_solid":%s,"glass_terminal_opacity":%s}}',
+      .. '"titlebar_buttons":%s,"titlebar_button_size":%s,"titlebar_height":%s,"titlebar_icons":%s,"titlebar_fade":%s,"titlebar_side":%s,"titlebar_padding":%s,"titlebar_fades":%s,"border_animation":%s,"border_animation_repeat":%s,"theme_border":%s,"titlebar_colour":%s,"titlebar_browser":%s,"titlebar_opacity":%s,"titlebar_opacity_windows":%s,"mission_blur":%s,"mission_frost":%s,"mission_dim":%s,"glass_blur":%s,"glass_dim":%s,"glass_wallpaper":%s,"glass_wallpaper_blur":%s,"glass_text_solid":%s,"glass_terminal_opacity":%s}}',
     json_string(m and m.name or ""), tostring(dirty), json_string(tab or "all"), tonumber(index) or 0, table.concat(kinds, ","),
     table.concat(present, ","), table.concat(palettes, ","), table.concat(unfocused, ","),
     table.concat(themes, ","), json_string(current_name), tostring(theme_looks[current_theme] ~= nil), tostring(other_looks),
@@ -2618,6 +2641,7 @@ local function open(tab, index)
     json(config.titlebar_icons), json(config.titlebar_fade), json(config.titlebar_side), json(config.titlebar_padding), tostring(titlebar_has("icon_fade_ms")), json(config.border_animation), json(config.border_animation_repeat),
     -- The border windows get when no colour is set: the current theme's.
     json(theme_active[1] and ("#" .. theme_active[1]) or ""), json(config.titlebar_colour), json(config.titlebar_browser),
+    config.titlebar_opacity < 0 and "null" or json(config.titlebar_opacity), json(value("floating", "opacity") or 1),
     json(config.mission_blur), json(config.mission_frost), json(config.mission_dim),
     json(config.glass_blur), json(config.glass_dim), json(config.glass_wallpaper), json(config.glass_wallpaper_blur),
     json(config.glass_text_solid), json(config.glass_terminal_opacity))

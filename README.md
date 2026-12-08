@@ -195,6 +195,7 @@ return {
   titlebar_icons = "hover-buttons",    -- or "always"
   titlebar_colour = "background",      -- "" (Omarchy's), "background", a theme colour, or "#rrggbb"
   titlebar_browser = true,             -- Chromium-based browsers: titlebar in their tab strip's colour
+  titlebar_opacity = 0.8,              -- 0 to 1, blurred below 1; -1 (default): as the windows' opacity
   themes = {                           -- looks of themes changed in the panel, by folder name
     ["tokyo-night"] = {
       all = { rounding = 12, opacity_unfocused = 0.7 },
