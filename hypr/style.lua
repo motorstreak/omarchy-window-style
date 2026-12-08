@@ -1190,7 +1190,8 @@ end
 -- windows placed for a shorter titlebar don't end up with it on the bar.
 local function fit_all()
   for _, w in ipairs(hl.get_windows() or {}) do
-    local bar = titlebar_height(w)
+    -- Ours, not the plugin's: right after a load it still has Omarchy's.
+    local bar = titlebar_height(w) > 0 and math.floor(config.titlebar_height + 0.5) or 0
     local m = w.monitor
     if w.floating and bar > 0 and not is_sidebar(w) and (w.fullscreen or 0) == 0 and m and m.scale and w.at and w.size then
       local r = m.reserved or {}
@@ -1523,6 +1524,7 @@ local function apply_titlebars()
     pcall(no_rule, "window-style-browser-titlebar", browser_match)
   end
   pcall(rule, "window-style-pinned-no-titlebar", { match = { pin = true }, ["hyprbars:no_bar"] = true })
+  hl.timer(guard("keeping titlebars under the bar", fit_all), { timeout = 300, type = "oneshot" })
   -- See-through bars blur what's behind them, as glass windows do.
   pcall(hl.config, { plugin = { hyprbars = { bar_blur = titlebar_alpha() < 0.999 } } })
   -- The buttons' hover background (and coloured buttons) rounded like the
