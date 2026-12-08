@@ -61,7 +61,7 @@ Sidebars tab).
   see-through windows blur what is behind them. Blur (0 to 100, Omarchy's is
   20) and Dim (0 to 100, Omarchy's is 25; 0 keeps it bright) set how frosted
   the glass is, for the glassy bar, dock and menus too. How see-through each
-  window is stays the Window opacity rows; focused browsers stay solid. The
+  window is stays the Window opacity rows; browsers stay solid, focused or not. The
   same for every theme.
 - **Titlebar** (All windows): the titlebars Omarchy gives windows on a
   floating workspace. Button style (Omarchy's own, Nerd Font icon sets, or
