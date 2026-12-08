@@ -467,6 +467,12 @@ Scope {
     }
   }
 
+  // A highlight rounded more (Hyprland's rounding, up to a pill) keeps its
+  // text further from its ends, so it never crowds the curve.
+  function inset(base, h) {
+    return base + Math.round(Math.max(0, Math.min(Style.cornerRadius, h / 2) - Style.space(6)) * 0.5)
+  }
+
   function shown(row) {
     if (row.type === "action") return confirmingShared ? "Press again" : ""
     var l = lookup(row), v = l.value, text
@@ -945,7 +951,7 @@ Scope {
             OpticalGlyph {
               id: navIcon
               anchors.left: parent.left
-              anchors.leftMargin: Style.space(12)
+              anchors.leftMargin: root.inset(Style.space(12), parent.height)
               anchors.verticalCenter: parent.verticalCenter
               width: Style.space(20)
               height: width
@@ -1113,7 +1119,7 @@ Scope {
 
                 Column {
                   anchors.left: parent.left
-                  anchors.leftMargin: Style.space(14)
+                  anchors.leftMargin: root.inset(Style.space(14), row.height)
                   anchors.right: value.left
                   anchors.rightMargin: Style.space(40)
                   anchors.verticalCenter: parent.verticalCenter
@@ -1171,7 +1177,7 @@ Scope {
                 Text {
                   id: value
                   anchors.right: parent.right
-                  anchors.rightMargin: Style.space(14)
+                  anchors.rightMargin: root.inset(Style.space(14), row.height)
                   anchors.verticalCenter: parent.verticalCenter
                   textFormat: Text.PlainText
                   text: { root.kinds; root.shadow; root.tab; root.confirmingShared; root.typed; if (root.typing && row.current) return "#" + root.typed + "▏"; var arrows = row.modelData.type !== "bool" && row.modelData.type !== "action" && !row.modelData.follows; return (arrows ? "‹  " : "") + root.shown(row.modelData) + (arrows ? "  ›" : "") }
