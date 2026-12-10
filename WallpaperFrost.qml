@@ -31,19 +31,14 @@ Item {
   property string wallpaper: ""
   property bool windowFocused: false
 
-  // The desktop has keyboard focus: a click on it took focus off the windows.
-  // Layers don't belong to a workspace, so that focus would stay here after a
-  // workspace or layout switch, and typing went nowhere. On any such switch,
-  // or a window taking focus, the layer stops taking keyboard focus for a
-  // moment, which hands it back to the windows.
+  // A click on the desktop clears the frost, as if the windows had lost focus.
+  // The layer never takes keyboard focus for it: Hyprland handed the keyboard
+  // to this full-screen layer on any click in a gap, and clicking the window
+  // again didn't take it back (it was still Hyprland's active window), so
+  // typing went nowhere until a layout or workspace switch (Dec 9). The next
+  // focus change or switch brings the frost back.
   property bool desktopFocused: false
-  property bool takesFocus: true
-  function release() {
-    desktopFocused = false
-    takesFocus = false
-    regrab.restart()
-  }
-  Timer { id: regrab; interval: 300; onTriggered: root.takesFocus = true }
+  function release() { desktopFocused = false }
 
   IpcHandler {
     target: "window-style-frost"
@@ -91,7 +86,7 @@ Item {
       if (name === "activewindowv2") {
         var data = String(event.data || "").trim()
         root.windowFocused = data !== "" && data !== ","
-        if (root.windowFocused) root.desktopFocused = false
+        root.desktopFocused = false
       } else if (name === "workspacev2" || name === "focusedmonv2" || name === "activespecialv2"
                  || name === "activelayout" || name === "openwindow" || name === "changefloatingmode"
                  || name === "moveworkspacev2" || name === "movewindowv2") {
@@ -113,7 +108,8 @@ Item {
 
       readonly property var monitor: Hyprland.monitorFor(modelData)
       readonly property bool frosted: root.wallpaper !== "" && !Util.isVideoPath(root.wallpaper)
-        && (root.mode === "always" || (root.windowFocused && monitor && Hyprland.focusedMonitor === monitor))
+        && (root.mode === "always"
+            || (root.windowFocused && !root.desktopFocused && monitor && Hyprland.focusedMonitor === monitor))
       property real shown: frosted ? 1 : 0
       Behavior on shown { NumberAnimation { duration: Style.duration(260); easing.type: Easing.OutCubic } }
 
@@ -125,11 +121,8 @@ Item {
       exclusionMode: ExclusionMode.Ignore
       WlrLayershell.namespace: "omarchy-window-style-frost"
       WlrLayershell.layer: WlrLayer.Bottom
-      // A click on the desktop takes keyboard focus off the window, as a
-      // desktop would (Hyprland keeps it on the last window otherwise, so a
-      // floating workspace never cleared): no window has focus, the frost
-      // clears. Clicking a window gives it focus back.
-      WlrLayershell.keyboardFocus: root.takesFocus ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+      // Never the keyboard's (see desktopFocused above).
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
       Timer { id: clickHold; interval: 600 }
 
